@@ -44,6 +44,7 @@ declare global {
     updateSettings: (patch: Partial<LyraSettings>) => Promise<LyraSettings | null>;
     resetSettings: () => Promise<LyraSettings | null>;
     openSettings: () => Promise<void>;
+    toggleFullscreen: (forceState?: boolean) => Promise<boolean>;
     getMonitors: () => Promise<MonitorInfo[]>;
     onSettingsUpdate: (callback: (settings: LyraSettings) => void) => () => void;
     onMonitorsUpdate: (callback: (monitors: MonitorInfo[]) => void) => () => void;

@@ -30,6 +30,7 @@ const MARGIN = 48;
 
 let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
+let fullscreenWindow: BrowserWindow | null = null;
 let latestConnectionStatus: ConnectionStatus = 'DISCONNECTED';
 let latestPlayback: PlaybackPayload | null = null;
 let lyricsManager: LyricsManager | null = null;
@@ -105,6 +106,9 @@ function broadcastToWindows(channel: string, data: unknown): void {
   }
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send(channel, data);
+  }
+  if (fullscreenWindow && !fullscreenWindow.isDestroyed()) {
+    fullscreenWindow.webContents.send(channel, data);
   }
 }
 
@@ -237,7 +241,7 @@ const wsServer = new LyraWebSocketServer({
   },
 });
 
-function loadRendererUrl(win: BrowserWindow, view?: 'settings'): void {
+function loadRendererUrl(win: BrowserWindow, view?: 'settings' | 'fullscreen'): void {
   const query = view ? `?view=${view}` : '';
   if (isDev) {
     const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
@@ -357,6 +361,66 @@ function createSettingsWindow(): void {
   });
 }
 
+function toggleFullscreenPlayer(forceState?: boolean): boolean {
+  const shouldOpen =
+    typeof forceState === 'boolean'
+      ? forceState
+      : !(fullscreenWindow && !fullscreenWindow.isDestroyed());
+
+  if (!shouldOpen) {
+    if (fullscreenWindow && !fullscreenWindow.isDestroyed()) {
+      fullscreenWindow.close();
+      fullscreenWindow = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed() && settingsStore?.get().visible) {
+      mainWindow.showInactive();
+    }
+    return false;
+  }
+
+  if (fullscreenWindow && !fullscreenWindow.isDestroyed()) {
+    fullscreenWindow.focus();
+    return true;
+  }
+
+  const display = settingsStore ? resolveTargetDisplay(settingsStore.get()) : screen.getPrimaryDisplay();
+
+  fullscreenWindow = new BrowserWindow({
+    x: display.bounds.x,
+    y: display.bounds.y,
+    width: display.bounds.width,
+    height: display.bounds.height,
+    fullscreen: true,
+    frame: false,
+    backgroundColor: '#ffffff',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  fullscreenWindow.once('ready-to-show', () => {
+    fullscreenWindow?.show();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.hide();
+    }
+  });
+
+  loadRendererUrl(fullscreenWindow, 'fullscreen');
+
+  fullscreenWindow.on('closed', () => {
+    fullscreenWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed() && settingsStore?.get().visible) {
+      mainWindow.showInactive();
+    }
+  });
+
+  return true;
+}
+
 // IPC Handlers
 ipcMain.handle('app:quit', () => {
   app.quit();
@@ -405,6 +469,10 @@ ipcMain.handle('lyra:reset-settings', () => {
 
 ipcMain.handle('lyra:open-settings', () => {
   createSettingsWindow();
+});
+
+ipcMain.handle('lyra:toggle-fullscreen', (_event, forceState?: boolean) => {
+  return toggleFullscreenPlayer(forceState);
 });
 
 ipcMain.handle('lyra:get-monitors', () => {
@@ -468,6 +536,9 @@ app.whenReady().then(() => {
       applySettingsAndNotify(prev, next);
     },
     onOpenSettings: () => createSettingsWindow(),
+    onToggleFullscreen: () => {
+      toggleFullscreenPlayer();
+    },
     onQuit: () => app.quit(),
   });
 

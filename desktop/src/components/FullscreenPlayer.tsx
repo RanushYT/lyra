@@ -1,0 +1,650 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Lock,
+  Unlock,
+  Maximize2,
+  Minimize2,
+  Moon,
+  Sun,
+  MoreHorizontal,
+  Music2,
+  SkipBack,
+  SkipForward,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  ListMusic,
+  RotateCw,
+} from 'lucide-react';
+import Word from './Word';
+import { usePlayback } from '../hooks/usePlayback';
+import { useSettings } from '../hooks/useSettings';
+import { mockWords, MOCK_LINE_DURATION } from '../data/mockLyrics';
+import type { LyricLine, LyricWord } from '../services/lyrics/LyricsProvider';
+
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function findActiveLineIndex(lines: LyricLine[], currentTimeMs: number, syncLevel: string): number {
+  if (lines.length === 0) return -1;
+  if (syncLevel === 'plain') return 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (currentTimeMs >= lines[i].start) return i;
+  }
+  return 0;
+}
+
+function findActiveWordIndex(words: LyricWord[], currentTimeMs: number): number {
+  for (let i = words.length - 1; i >= 0; i--) {
+    if (currentTimeMs >= words[i].start) return i;
+  }
+  return -1;
+}
+
+const FullscreenPlayer: React.FC = () => {
+  const {
+    currentTime,
+    isPaused,
+    duration,
+    song,
+    volume,
+    isMuted,
+    connectionStatus,
+    isLive,
+    lyricsState,
+    togglePause,
+    seekTo,
+    nextTrack,
+    prevTrack,
+    setVolume,
+    toggleMute,
+    retryLyrics,
+  } = usePlayback();
+
+  const { settings, updateSettings, openSettings } = useSettings();
+  const [showSyncPopover, setShowSyncPopover] = useState(false);
+  const [isDraggingSeek, setIsDraggingSeek] = useState(false);
+  const [dragProgress, setDragProgress] = useState(0);
+  const [showTopBar, setShowTopBar] = useState(false);
+  const [showBottomBar, setShowBottomBar] = useState(false);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const y = e.clientY;
+    const h = window.innerHeight;
+    setShowTopBar(y <= 84);
+    setShowBottomBar(y >= h - 135 || isDraggingSeek || showSyncPopover);
+  };
+
+  const handleMouseLeave = () => {
+    if (!isDraggingSeek && !showSyncPopover) {
+      setShowTopBar(false);
+      setShowBottomBar(false);
+    }
+  };
+
+  const isDark = settings.backgroundMode === 'dark_solid';
+  const accent = settings.accentColor || '#F44C26';
+  const syncedTimeMs = Math.max(0, currentTime * 1000 + (settings.lyricsOffsetMs || 0));
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        void window.lyraAPI?.toggleFullscreen(false);
+      } else if (e.code === 'Space' && document.activeElement?.tagName !== 'INPUT') {
+        e.preventDefault();
+        togglePause();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [togglePause]);
+
+  const activeMockIndex = useMemo(() => {
+    if (isLive) return -1;
+    for (let i = mockWords.length - 1; i >= 0; i--) {
+      if (currentTime >= mockWords[i].start) return i;
+    }
+    return -1;
+  }, [currentTime, isLive]);
+
+  const liveLines = lyricsState.lyrics?.lines ?? [];
+  const liveSyncLevel = lyricsState.lyrics?.syncLevel ?? 'plain';
+
+  const activeLineIndex = useMemo(() => {
+    if (!isLive || !lyricsState.lyrics) return -1;
+    return findActiveLineIndex(liveLines, syncedTimeMs, liveSyncLevel);
+  }, [isLive, lyricsState.lyrics, liveLines, syncedTimeMs, liveSyncLevel]);
+
+  const currentLiveLine = activeLineIndex >= 0 ? liveLines[activeLineIndex] : null;
+
+  const activeWordIndex = useMemo(() => {
+    if (!currentLiveLine?.words || currentLiveLine.words.length === 0) return -1;
+    if (liveSyncLevel !== 'word' && liveSyncLevel !== 'syllable') return -1;
+    return findActiveWordIndex(currentLiveLine.words, syncedTimeMs);
+  }, [currentLiveLine, liveSyncLevel, syncedTimeMs]);
+
+  const effectiveDuration = isLive ? duration : MOCK_LINE_DURATION;
+  const rawProgress =
+    effectiveDuration > 0 ? Math.min(currentTime / effectiveDuration, 1) : 0;
+  const displayProgress = isDraggingSeek ? dragProgress : rawProgress;
+
+  const computeRatioFromPointer = (clientX: number): number => {
+    const el = progressBarRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  };
+
+  const handleSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const ratio = computeRatioFromPointer(e.clientX);
+    setIsDraggingSeek(true);
+    setDragProgress(ratio);
+  };
+
+  const handleSeekPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSeek) return;
+    setDragProgress(computeRatioFromPointer(e.clientX));
+  };
+
+  const handleSeekPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSeek) return;
+    const ratio = computeRatioFromPointer(e.clientX);
+    setIsDraggingSeek(false);
+    if (effectiveDuration > 0) {
+      seekTo(ratio * effectiveDuration);
+    }
+  };
+
+  const exitFullscreen = () => {
+    void window.lyraAPI?.toggleFullscreen(false);
+  };
+
+  const toggleTheme = () => {
+    updateSettings({
+      backgroundMode: isDark ? 'light_solid' : 'dark_solid',
+      inactiveWordColor: isDark ? '#181A1C' : '#F8FAFC',
+    });
+  };
+
+  const activeWordColor = settings.activeWordColor || '#F44C26';
+  const baseInkColor = isDark ? '#F8FAFC' : '#181A1C';
+
+  const renderLyricsStream = () => {
+    if (!isLive) {
+      const demoOffsets = [
+        { offset: -4, text: "We're no strangers to love" },
+        { offset: -3, text: 'You know the rules and so do I' },
+        { offset: -2, text: "A full commitment's what I'm thinkin' of" },
+        { offset: -1, text: 'Gotta make you understand' },
+        { offset: 0, text: '' },
+        { offset: 1, text: 'Never gonna let you down' },
+        { offset: 2, text: 'Never gonna run around and desert you' },
+        { offset: 3, text: 'Never gonna make you cry' },
+        { offset: 4, text: 'Never gonna say goodbye' },
+      ];
+      return (
+        <div className="fs-lyrics-list">
+          {demoOffsets.map((item) => {
+            if (item.offset === 0) {
+              return (
+                <div key="active" className="fs-lyric-row fs-lyric-row--active">
+                  <div className="lyra-words-row" style={{ justifyContent: 'flex-start' }}>
+                    {mockWords.map((word, index) => (
+                      <Word
+                        key={index}
+                        text={word.text}
+                        isActive={index === activeMockIndex}
+                        isPast={index < activeMockIndex}
+                        animationStyle={settings.animationStyle}
+                        activeColor={activeWordColor}
+                        inactiveColor={baseInkColor}
+                        accentColor={accent}
+                        textGlow={settings.textGlow}
+                        fontWeight={800}
+                        isPaused={isPaused}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+            const dist = Math.abs(item.offset);
+            return (
+              <div
+                key={item.offset}
+                className={`fs-lyric-row fs-lyric-row--dist-${dist}`}
+              >
+                {item.text}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    switch (lyricsState.state) {
+      case 'searching':
+        return <div className="fs-status-msg">Searching for lyrics...</div>;
+      case 'retrying':
+        return <div className="fs-status-msg">{lyricsState.message || 'Retrying...'}</div>;
+      case 'instrumental':
+        return <div className="fs-status-msg">Instrumental track</div>;
+      case 'not_found':
+      case 'unavailable':
+        return (
+          <div className="fs-status-action">
+            <span className="fs-status-msg">
+              {lyricsState.state === 'unavailable'
+                ? 'Lyrics provider unavailable'
+                : 'Lyrics not found'}
+            </span>
+            <button className="breeze-retry-btn" onClick={retryLyrics}>
+              <RotateCw size={13} />
+              <span>Retry</span>
+            </button>
+          </div>
+        );
+      case 'found': {
+        if (!currentLiveLine) {
+          return <div className="fs-status-msg">Lyrics found</div>;
+        }
+
+        const offsets = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+        return (
+          <div className="fs-lyrics-list">
+            {offsets.map((offset) => {
+              const idx = activeLineIndex + offset;
+              const line = idx >= 0 && idx < liveLines.length ? liveLines[idx] : null;
+              if (!line) {
+                return (
+                  <div key={`empty-${offset}`} className="fs-lyric-row fs-lyric-row--empty">
+                    &nbsp;
+                  </div>
+                );
+              }
+
+              if (offset === 0) {
+                const hasWords =
+                  (liveSyncLevel === 'word' || liveSyncLevel === 'syllable') &&
+                  line.words &&
+                  line.words.length > 0;
+                return (
+                  <div
+                    key={line.id}
+                    className="fs-lyric-row fs-lyric-row--active"
+                    onClick={() => {
+                      if (liveSyncLevel !== 'plain' && line.start > 0) {
+                        seekTo(line.start / 1000);
+                      }
+                    }}
+                  >
+                    {hasWords ? (
+                      <div className="lyra-words-row" style={{ justifyContent: 'flex-start' }}>
+                        {line.words!.map((w, wIdx) => (
+                          <Word
+                            key={`${line.id}-${wIdx}`}
+                            text={w.text}
+                            isActive={wIdx === activeWordIndex}
+                            isPast={wIdx < activeWordIndex}
+                            animationStyle={settings.animationStyle}
+                            activeColor={activeWordColor}
+                            inactiveColor={baseInkColor}
+                            accentColor={accent}
+                            textGlow={settings.textGlow}
+                            fontWeight={800}
+                            isPaused={isPaused}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <span style={{ color: activeWordColor }}>{line.text}</span>
+                    )}
+                  </div>
+                );
+              }
+
+              const dist = Math.abs(offset);
+              return (
+                <div
+                  key={line.id}
+                  className={`fs-lyric-row fs-lyric-row--dist-${dist}`}
+                  onClick={() => {
+                    if (liveSyncLevel !== 'plain' && line.start > 0) {
+                      seekTo(line.start / 1000);
+                    }
+                  }}
+                >
+                  {line.text}
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+      default:
+        return <div className="fs-status-msg">Waiting for YouTube Music playback...</div>;
+    }
+  };
+
+  return (
+    <div
+      className={`fs-shell ${isDark ? 'fs-shell--dark' : ''}`}
+      style={{ fontFamily: settings.fontFamily }}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+    >
+      {/* ── Top Bar (auto-appears when cursor is near top) ─── */}
+      <header className={`fs-topbar ${showTopBar ? 'is-visible' : ''}`}>
+        <div className="fs-topbar-left">
+          <button
+            className="fs-top-icon-btn"
+            onClick={prevTrack}
+            disabled={!isLive}
+            title="Previous track"
+            aria-label="Previous track"
+          >
+            <ArrowLeft size={16} />
+          </button>
+          <button
+            className="fs-top-icon-btn"
+            onClick={nextTrack}
+            disabled={!isLive}
+            title="Next track"
+            aria-label="Next track"
+          >
+            <ArrowRight size={16} />
+          </button>
+          <div className="fs-source-pill">
+            <span
+              className="fs-pill-dot"
+              style={{
+                backgroundColor: connectionStatus === 'CONNECTED' ? accent : '#9ca3af',
+              }}
+            />
+            <span>
+              Playing from: <strong>{isLive ? 'YouTube Music' : 'Mock Preview'}</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="fs-sync-badge">
+          <span className="fs-sync-dot" style={{ backgroundColor: accent }} />
+          <span>LYRICS SYNC MODE</span>
+        </div>
+
+        <div className="fs-topbar-right">
+          <button
+            className="fs-top-icon-btn"
+            onClick={() => updateSettings({ locked: !settings.locked })}
+            title={settings.locked ? 'Unlock overlay' : 'Lock overlay'}
+            aria-label="Toggle lock"
+          >
+            {settings.locked ? <Lock size={15} /> : <Unlock size={15} />}
+          </button>
+          <button
+            className="fs-top-icon-btn"
+            onClick={exitFullscreen}
+            title="Exit Full-Screen (Esc)"
+            aria-label="Exit Full-Screen"
+          >
+            <Minimize2 size={15} />
+          </button>
+          <button
+            className="fs-top-icon-btn"
+            onClick={toggleTheme}
+            title={isDark ? 'Switch to Light Breeze theme' : 'Switch to Dark theme'}
+            aria-label="Toggle theme"
+          >
+            {isDark ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+          <button
+            className="fs-top-icon-btn"
+            onClick={openSettings}
+            title="Settings"
+            aria-label="Open Settings"
+          >
+            <MoreHorizontal size={16} />
+          </button>
+        </div>
+      </header>
+
+      {/* ── Main Split Content ─────────────────────────────── */}
+      <div className="fs-body">
+        <aside className="fs-left-pane">
+          <div className="fs-album-card">
+            {song.artwork ? (
+              <img src={song.artwork} alt={song.title} className="fs-album-img" />
+            ) : (
+              <div className="fs-album-fallback">
+                <div className="fs-vinyl-ring">
+                  <div className="fs-vinyl-core">
+                    <Music2 size={32} style={{ color: '#FFFFFF' }} />
+                  </div>
+                </div>
+                <span className="fs-album-sub">LYRA AUDIO</span>
+              </div>
+            )}
+          </div>
+
+          <div className="fs-track-details">
+            <h1 className="fs-title" title={song.title}>
+              {song.title}
+            </h1>
+            <p className="fs-artist" title={song.artist}>
+              {song.artist}
+            </p>
+            <div className="fs-meta-tags">
+              <span className="fs-meta-tag">
+                {isLive && lyricsState.lyrics
+                  ? `${lyricsState.lyrics.syncLevel.toUpperCase()} SYNC`
+                  : 'WORD SYNC'}
+              </span>
+              {isLive && lyricsState.lyrics?.attribution && (
+                <span className="fs-meta-tag">{lyricsState.lyrics.attribution}</span>
+              )}
+            </div>
+          </div>
+        </aside>
+
+        <main className="fs-right-pane">{renderLyricsStream()}</main>
+      </div>
+
+      {/* ── Bottom Full-Width Player Bar (auto-appears near bottom) ── */}
+      <footer
+        className={`fs-player-bar ${
+          showBottomBar || isDraggingSeek || showSyncPopover ? 'is-visible' : ''
+        }`}
+      >
+        <div className="fs-scrubber-row">
+          <span className="fs-time-label">
+            {formatTime(isDraggingSeek ? dragProgress * effectiveDuration : currentTime)}
+          </span>
+          <div
+            ref={progressBarRef}
+            className="fs-scrubber-track"
+            onPointerDown={handleSeekPointerDown}
+            onPointerMove={handleSeekPointerMove}
+            onPointerUp={handleSeekPointerUp}
+            role="slider"
+            aria-label="Playback progress"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(effectiveDuration)}
+            aria-valuenow={Math.round(currentTime)}
+          >
+            <div
+              className="fs-scrubber-fill"
+              style={{ width: `${displayProgress * 100}%`, backgroundColor: accent }}
+            >
+              <span className="fs-scrubber-thumb" style={{ borderColor: accent }} />
+            </div>
+          </div>
+          <span className="fs-time-label">{formatTime(effectiveDuration)}</span>
+        </div>
+
+        <div className="fs-controls-grid">
+          <div className="fs-mini-track">
+            <div className="fs-mini-art">
+              {song.artwork ? (
+                <img src={song.artwork} alt={song.title} />
+              ) : (
+                <Music2 size={16} style={{ color: '#FFFFFF' }} />
+              )}
+            </div>
+            <div className="fs-mini-meta">
+              <span className="fs-mini-title">{song.title}</span>
+              <span className="fs-mini-artist">{song.artist}</span>
+            </div>
+          </div>
+
+          <div className="fs-transport-center">
+            <button
+              className="breeze-skip-btn"
+              onClick={prevTrack}
+              disabled={!isLive}
+              title="Previous track"
+              aria-label="Previous track"
+            >
+              <SkipBack size={20} fill="currentColor" />
+            </button>
+            <button
+              className="fs-play-circle"
+              onClick={togglePause}
+              style={{ backgroundColor: accent }}
+              title={isPaused ? 'Play' : 'Pause'}
+              aria-label={isPaused ? 'Play' : 'Pause'}
+            >
+              {isPaused ? (
+                <Play size={20} fill="currentColor" style={{ marginLeft: 2 }} />
+              ) : (
+                <Pause size={20} fill="currentColor" />
+              )}
+            </button>
+            <button
+              className="breeze-skip-btn"
+              onClick={nextTrack}
+              disabled={!isLive}
+              title="Next track"
+              aria-label="Next track"
+            >
+              <SkipForward size={20} fill="currentColor" />
+            </button>
+          </div>
+
+          <div className="fs-controls-right">
+            <div className="breeze-popover-wrap">
+              {showSyncPopover && (
+                <div className="breeze-popover breeze-sync-popover">
+                  <div className="breeze-sync-status">
+                    <span
+                      className={`lyra-conn-dot lyra-conn-dot--${connectionStatus.toLowerCase()}`}
+                    />
+                    <span>{connectionStatus}</span>
+                  </div>
+                  <div className="breeze-sync-offset-row">
+                    <span className="breeze-sync-label">Lyrics Sync</span>
+                    <div className="breeze-sync-btns">
+                      <button
+                        className="breeze-offset-btn"
+                        onClick={() =>
+                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) - 500 })
+                        }
+                      >
+                        -0.5s
+                      </button>
+                      <button
+                        className="breeze-offset-btn"
+                        onClick={() =>
+                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) - 100 })
+                        }
+                      >
+                        -0.1s
+                      </button>
+                      <button
+                        className="breeze-offset-value"
+                        onClick={() => updateSettings({ lyricsOffsetMs: 0 })}
+                      >
+                        {settings.lyricsOffsetMs > 0 ? '+' : ''}
+                        {((settings.lyricsOffsetMs || 0) / 1000).toFixed(1)}s
+                      </button>
+                      <button
+                        className="breeze-offset-btn"
+                        onClick={() =>
+                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) + 100 })
+                        }
+                      >
+                        +0.1s
+                      </button>
+                      <button
+                        className="breeze-offset-btn"
+                        onClick={() =>
+                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) + 500 })
+                        }
+                      >
+                        +0.5s
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <button
+                className={`breeze-accessory-btn ${
+                  settings.lyricsOffsetMs !== 0 ? 'is-offset-active' : ''
+                }`}
+                onClick={() => setShowSyncPopover((v) => !v)}
+                title="Lyrics sync offset"
+                aria-label="Lyrics sync offset"
+              >
+                <ListMusic size={18} />
+              </button>
+            </div>
+
+            <button
+              className="breeze-accessory-btn"
+              onClick={exitFullscreen}
+              title="Switch to floating overlay"
+              aria-label="Floating overlay mode"
+            >
+              <Maximize2 size={16} />
+            </button>
+
+            <div className="fs-inline-volume">
+              <button
+                className="breeze-accessory-btn"
+                onClick={toggleMute}
+                disabled={!isLive}
+                title={isMuted ? 'Unmute' : 'Mute'}
+                aria-label="Mute"
+              >
+                {isMuted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={isMuted ? 0 : volume}
+                disabled={!isLive}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                style={{ accentColor: accent }}
+                aria-label="Volume"
+              />
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default FullscreenPlayer;

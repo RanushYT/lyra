@@ -16,6 +16,7 @@ import {
   RotateCw,
   ListMusic,
   Layers,
+  Maximize2,
 } from 'lucide-react';
 import Word from './Word';
 import { usePlayback } from '../hooks/usePlayback';
@@ -514,6 +515,14 @@ const LyricsOverlay: React.FC = () => {
             aria-label={settings.locked ? 'Unlock position' : 'Lock position'}
           >
             {settings.locked ? <Lock size={16} /> : <Unlock size={16} />}
+          </button>
+          <button
+            className="breeze-nav-btn"
+            onClick={() => void window.lyraAPI?.toggleFullscreen(true)}
+            title="Full-Screen Player"
+            aria-label="Full-Screen Player"
+          >
+            <Maximize2 size={15} />
           </button>
           <button
             className="breeze-nav-btn"

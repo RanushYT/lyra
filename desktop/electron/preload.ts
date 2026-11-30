@@ -75,6 +75,10 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   /** Open the dedicated Settings window */
   openSettings: () => ipcRenderer.invoke('lyra:open-settings'),
 
+  /** Toggle the full-screen player window */
+  toggleFullscreen: (forceState?: boolean) =>
+    ipcRenderer.invoke('lyra:toggle-fullscreen', forceState),
+
   /** Fetch connected monitors */
   getMonitors: () => ipcRenderer.invoke('lyra:get-monitors'),
 

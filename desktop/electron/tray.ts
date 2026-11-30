@@ -74,6 +74,7 @@ export interface TrayActions {
   onToggleClickThrough: () => void;
   onSetDisplayMode: (mode: DisplayMode) => void;
   onOpenSettings: () => void;
+  onToggleFullscreen: () => void;
   onQuit: () => void;
 }
 
@@ -140,6 +141,10 @@ export class LyraTrayManager {
         ],
       },
       { type: 'separator' },
+      {
+        label: 'Full-Screen Player',
+        click: () => this.actions.onToggleFullscreen(),
+      },
       {
         label: 'Settings...',
         click: () => this.actions.onOpenSettings(),
