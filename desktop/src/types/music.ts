@@ -55,6 +55,19 @@ export interface PlaylistItem {
   isPlaceholder: true;
 }
 
+export interface SavedPlaylist {
+  id: string;
+  playlistId?: string;
+  title: string;
+  subtitle: string;
+  sourceUrl?: string;
+  artworkUrl?: string;
+  artworkGradient: string;
+  tracks: MusicTrackItem[];
+  createdAt: number;
+  isImported: boolean;
+}
+
 export interface GenreCategory {
   id: string;
   name: string;

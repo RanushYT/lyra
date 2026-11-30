@@ -396,6 +396,22 @@ const LyricsOverlay: React.FC = () => {
       }
 
       case 'found': {
+        if (!currentLiveLine && liveLines.length === 0) {
+          return <span className="breeze-status-msg">Lyrics found</span>;
+        }
+
+        if (liveSyncLevel === 'plain') {
+          return (
+            <div className="breeze-lyrics-stream breeze-lyrics-stream--plain" aria-label="Plain lyrics">
+              {liveLines.map((line) => (
+                <div key={line.id} className="breeze-line-slot breeze-line-slot--plain">
+                  <span style={{ color: baseInkColor }}>{line.text || '\u00A0'}</span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+
         if (!currentLiveLine) {
           return <span className="breeze-status-msg">Lyrics found</span>;
         }
@@ -434,7 +450,7 @@ const LyricsOverlay: React.FC = () => {
                   key={`${role}-${line?.id ?? 'empty'}`}
                   className={`breeze-line-slot breeze-line-slot--${role}`}
                   onClick={() => {
-                    if (line && liveSyncLevel !== 'plain' && line.start > 0) {
+                    if (line && line.start > 0) {
                       seekTo(line.start / 1000);
                     }
                   }}

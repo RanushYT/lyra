@@ -16,14 +16,19 @@ import {
   MOCK_PLAYLISTS,
   MOCK_TRACKS,
 } from '../../data/mockCatalog';
-import type { MusicPageId, MusicTrackItem } from '../../types/music';
+import type { MusicPageId, MusicTrackItem, SavedPlaylist } from '../../types/music';
 import type { PlaybackSourceId } from '../../services/playback/PlaybackSource';
 
 interface HomePageProps {
   activeSourceId: PlaybackSourceId;
   sourceConnected: boolean;
   activeTrackId?: string;
-  onSelectTrack: (track: MusicTrackItem) => void;
+  recentPlays: MusicTrackItem[];
+  savedPlaylists: SavedPlaylist[];
+  followedArtistIds: string[];
+  onSelectTrack: (track: MusicTrackItem, queue?: MusicTrackItem[]) => void;
+  onPlayPlaylist: (playlist: SavedPlaylist) => void;
+  onToggleFollowArtist: (artistId: string) => void;
   onNavigate: (page: MusicPageId) => void;
   onQuickSearch: (query: string) => void;
 }
@@ -47,13 +52,19 @@ const HomePage: React.FC<HomePageProps> = ({
   activeSourceId,
   sourceConnected,
   activeTrackId,
+  recentPlays,
+  savedPlaylists,
+  followedArtistIds,
   onSelectTrack,
+  onPlayPlaylist,
+  onToggleFollowArtist,
   onNavigate,
   onQuickSearch,
 }) => {
   const [heroQuery, setHeroQuery] = useState('');
-  const featured = MOCK_TRACKS[0];
-  const jumpBackTracks = MOCK_TRACKS.slice(0, 6);
+  const featured = recentPlays[0] ?? MOCK_TRACKS[0];
+  const jumpBackTracks = (recentPlays.length > 0 ? recentPlays : MOCK_TRACKS).slice(0, 6);
+  const followedSet = new Set(followedArtistIds);
 
   const sourceLabel =
     activeSourceId === 'youtube_iframe'
@@ -299,6 +310,8 @@ const HomePage: React.FC<HomePageProps> = ({
             <ArtistCard
               key={artist.id}
               artist={artist}
+              following={followedSet.has(artist.id)}
+              onToggleFollow={onToggleFollowArtist}
               onSelect={() => onNavigate('explore')}
             />
           ))}
@@ -310,7 +323,7 @@ const HomePage: React.FC<HomePageProps> = ({
         <div className="ym-section-header">
           <div>
             <h2>Popular Playlists</h2>
-            <p className="ym-section-sub">Curated listening rooms and album collections</p>
+            <p className="ym-section-sub">Your imported YouTube playlists and curated collections</p>
           </div>
           <button className="ym-link-btn" onClick={() => onNavigate('playlists')}>
             <span>All playlists</span>
@@ -318,6 +331,17 @@ const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
         <div className="ym-horizontal-row">
+          {savedPlaylists.map((pl) => (
+            <MusicCard
+              key={pl.id}
+              title={pl.title}
+              subtitle={`${pl.subtitle} · ${pl.tracks.length} tracks`}
+              artworkGradient={pl.artworkGradient}
+              artworkUrl={pl.artworkUrl}
+              badge="IMPORTED"
+              onSelect={() => onPlayPlaylist(pl)}
+            />
+          ))}
           {MOCK_PLAYLISTS.map((pl) => (
             <MusicCard
               key={pl.id}

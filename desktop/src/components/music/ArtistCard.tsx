@@ -4,11 +4,19 @@ import type { ArtistItem } from '../../types/music';
 
 interface ArtistCardProps {
   artist: ArtistItem;
+  following?: boolean;
+  onToggleFollow?: (artistId: string) => void;
   onSelect?: (artist: ArtistItem) => void;
 }
 
-const ArtistCard: React.FC<ArtistCardProps> = ({ artist, onSelect }) => {
-  const [following, setFollowing] = useState(false);
+const ArtistCard: React.FC<ArtistCardProps> = ({
+  artist,
+  following: controlledFollowing,
+  onToggleFollow,
+  onSelect,
+}) => {
+  const [localFollowing, setLocalFollowing] = useState(false);
+  const following = controlledFollowing ?? localFollowing;
 
   return (
     <div
@@ -42,7 +50,11 @@ const ArtistCard: React.FC<ArtistCardProps> = ({ artist, onSelect }) => {
         className={`ym-artist-follow-btn ${following ? 'is-following' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
-          setFollowing((f) => !f);
+          if (onToggleFollow) {
+            onToggleFollow(artist.id);
+          } else {
+            setLocalFollowing((f) => !f);
+          }
         }}
       >
         {following ? 'Following' : 'Follow'}

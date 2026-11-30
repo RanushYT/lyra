@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Music2 } from 'lucide-react';
 import Sidebar from './Sidebar';
 import TopNavigation from './TopNavigation';
@@ -10,7 +10,27 @@ import NowPlayingBar from './NowPlayingBar';
 import { MOCK_TRACKS } from '../../data/mockCatalog';
 import { usePlaybackManager } from '../../hooks/usePlaybackManager';
 import { useSettings } from '../../hooks/useSettings';
-import type { LibraryTab, MusicPageId, MusicTrackItem } from '../../types/music';
+import { importYouTubePlaylist } from '../../services/youtube/youtubeSearchService';
+import {
+  clearRecentPlays,
+  loadFollowedArtistIds,
+  loadLikedTracks,
+  loadRecentPlays,
+  loadSavedPlaylists,
+  loadUiPrefs,
+  recordRecentPlay,
+  removeSavedPlaylist,
+  savePlaylist,
+  saveUiPrefs,
+  toggleFollowedArtistId,
+  toggleLikedTrack,
+} from '../../services/storage/musicLibraryStorage';
+import type {
+  LibraryTab,
+  MusicPageId,
+  MusicTrackItem,
+  SavedPlaylist,
+} from '../../types/music';
 import type { PlaybackMetadata } from '../../services/playback/PlaybackSource';
 
 function toPlaybackMeta(track: MusicTrackItem): PlaybackMetadata {
@@ -23,6 +43,20 @@ function toPlaybackMeta(track: MusicTrackItem): PlaybackMetadata {
     artwork: track.artworkUrl,
     duration: track.durationSec,
     source: 'youtube_iframe',
+  };
+}
+
+function fromPlaybackMeta(meta: PlaybackMetadata, duration: number): MusicTrackItem {
+  return {
+    id: meta.trackId,
+    videoId: meta.videoId,
+    title: meta.title,
+    artist: meta.artist,
+    album: meta.album || 'YouTube Music',
+    durationSec: duration > 0 ? duration : meta.duration,
+    artworkUrl: meta.artwork,
+    artworkGradient: 'linear-gradient(135deg, #1f2937 0%, #e13c20 100%)',
+    accentHex: '#e13c20',
   };
 }
 
@@ -44,35 +78,95 @@ const MusicApp: React.FC = () => {
 
   const { settings, updateSettings, openSettings } = useSettings();
 
-  const [activePage, setActivePage] = useState<MusicPageId>('home');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const initialUi = useMemo(() => loadUiPrefs(), []);
+  const [activePage, setActivePage] = useState<MusicPageId>(initialUi.activePage);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(initialUi.sidebarCollapsed);
   const [searchQuery, setSearchQuery] = useState('');
-  const [previewTrack, setPreviewTrack] = useState<MusicTrackItem>(MOCK_TRACKS[0]);
-  const [likedIds, setLikedIds] = useState<Set<string>>(
-    () => new Set(MOCK_TRACKS.filter((t) => t.liked).map((t) => t.id)),
+  const [recentPlays, setRecentPlays] = useState<MusicTrackItem[]>(() => loadRecentPlays());
+  const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>(() =>
+    loadSavedPlaylists(),
+  );
+  const [likedTracks, setLikedTracks] = useState<MusicTrackItem[]>(() => loadLikedTracks());
+  const [followedArtistIds, setFollowedArtistIds] = useState<string[]>(() =>
+    loadFollowedArtistIds(),
+  );
+  const [previewTrack, setPreviewTrack] = useState<MusicTrackItem>(
+    () => loadRecentPlays()[0] ?? MOCK_TRACKS[0],
   );
   const [queueOpen, setQueueOpen] = useState(false);
 
-  const handlePlayTrack = (track: MusicTrackItem) => {
+  const lastRecordedKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    saveUiPrefs({ activePage, sidebarCollapsed });
+  }, [activePage, sidebarCollapsed]);
+
+  // Automatically save any playing track into persistent recentPlays
+  useEffect(() => {
+    if (snapshot.status !== 'playing' || !snapshot.metadata) return;
+    const meta = snapshot.metadata;
+    const key = meta.videoId
+      ? `vid:${meta.videoId}`
+      : `meta:${meta.title.toLowerCase()}::${meta.artist.toLowerCase()}`;
+    if (lastRecordedKeyRef.current === key) return;
+    lastRecordedKeyRef.current = key;
+    const item = fromPlaybackMeta(meta, snapshot.duration);
+    setRecentPlays(recordRecentPlay(item));
+  }, [snapshot.status, snapshot.metadata, snapshot.duration]);
+
+  const handlePlayTrack = (track: MusicTrackItem, customQueue?: MusicTrackItem[]) => {
     setPreviewTrack(track);
     if (track.videoId) {
-      const queueMeta = MOCK_TRACKS.filter((t) => Boolean(t.videoId)).map(toPlaybackMeta);
+      const sourceQueue = customQueue ?? (recentPlays.length > 0 ? recentPlays : MOCK_TRACKS);
+      const queueMeta = sourceQueue.filter((t) => Boolean(t.videoId)).map(toPlaybackMeta);
       void loadYouTubeTrack(toPlaybackMeta(track), queueMeta);
     }
   };
 
-  const handleToggleLike = () => {
-    const targetId = snapshot.metadata?.trackId ?? previewTrack.id;
-    setLikedIds((prev) => {
-      const nextSet = new Set(prev);
-      if (nextSet.has(targetId)) {
-        nextSet.delete(targetId);
-      } else {
-        nextSet.add(targetId);
-      }
-      return nextSet;
-    });
+  const handlePlayPlaylist = (playlist: SavedPlaylist, startIndex = 0) => {
+    const playable = playlist.tracks.filter((t) => Boolean(t.videoId));
+    if (playable.length === 0) return;
+    const target = playable[Math.min(startIndex, playable.length - 1)];
+    setPreviewTrack(target);
+    void loadYouTubeTrack(toPlaybackMeta(target), playable.map(toPlaybackMeta));
   };
+
+  const handleImportPlaylist = async (url: string) => {
+    const imported = await importYouTubePlaylist(url, settings.youtubeApiKey);
+    setSavedPlaylists(savePlaylist(imported));
+  };
+
+  const handleDeletePlaylist = (id: string) => {
+    setSavedPlaylists(removeSavedPlaylist(id));
+  };
+
+  const handleClearRecent = () => {
+    setRecentPlays(clearRecentPlays());
+  };
+
+  const handleToggleFollowArtist = (artistId: string) => {
+    setFollowedArtistIds(toggleFollowedArtistId(artistId));
+  };
+
+  const handleToggleLike = () => {
+    const targetTrack = snapshot.metadata
+      ? fromPlaybackMeta(snapshot.metadata, snapshot.duration)
+      : previewTrack;
+    setLikedTracks(toggleLikedTrack(targetTrack));
+  };
+
+  const isCurrentLiked = useMemo(() => {
+    const meta = snapshot.metadata;
+    if (meta) {
+      return likedTracks.some((t) =>
+        meta.videoId
+          ? t.videoId === meta.videoId
+          : t.title.toLowerCase() === meta.title.toLowerCase() &&
+            t.artist.toLowerCase() === meta.artist.toLowerCase(),
+      );
+    }
+    return likedTracks.some((t) => t.id === previewTrack.id);
+  }, [likedTracks, snapshot.metadata, previewTrack.id]);
 
   const libraryInitialTab: LibraryTab =
     activePage === 'playlists'
@@ -81,7 +175,7 @@ const MusicApp: React.FC = () => {
         ? 'recent'
         : 'liked';
 
-  const currentLikeId = snapshot.metadata?.trackId ?? previewTrack.id;
+  const queueItems = recentPlays.length > 0 ? recentPlays : MOCK_TRACKS;
 
   return (
     <div className="ym-app-shell">
@@ -115,7 +209,12 @@ const MusicApp: React.FC = () => {
                 activeSourceId={activeSourceId}
                 sourceConnected={snapshot.connected}
                 activeTrackId={snapshot.metadata?.trackId}
+                recentPlays={recentPlays}
+                savedPlaylists={savedPlaylists}
+                followedArtistIds={followedArtistIds}
                 onSelectTrack={handlePlayTrack}
+                onPlayPlaylist={handlePlayPlaylist}
+                onToggleFollowArtist={handleToggleFollowArtist}
                 onNavigate={setActivePage}
                 onQuickSearch={(q) => {
                   setSearchQuery(q);
@@ -138,8 +237,16 @@ const MusicApp: React.FC = () => {
               activePage === 'recent') && (
               <LibraryPage
                 initialTab={libraryInitialTab}
-                likedIds={likedIds}
+                likedTracks={likedTracks}
+                recentPlays={recentPlays}
+                savedPlaylists={savedPlaylists}
+                followedArtistIds={followedArtistIds}
                 onSelectTrack={handlePlayTrack}
+                onPlayPlaylist={handlePlayPlaylist}
+                onImportPlaylist={handleImportPlaylist}
+                onDeletePlaylist={handleDeletePlaylist}
+                onClearRecent={handleClearRecent}
+                onToggleFollowArtist={handleToggleFollowArtist}
               />
             )}
           </main>
@@ -148,22 +255,33 @@ const MusicApp: React.FC = () => {
         {queueOpen && (
           <aside className="ym-queue-drawer" aria-label="Up Next Queue">
             <div className="ym-queue-header">
-              <span>Up Next (Sample Queue)</span>
+              <span>{recentPlays.length > 0 ? 'Recent & Up Next' : 'Up Next (Sample Queue)'}</span>
               <button onClick={() => setQueueOpen(false)} aria-label="Close queue">
                 <X size={16} />
               </button>
             </div>
             <div className="ym-queue-list">
-              {MOCK_TRACKS.map((t) => (
+              {queueItems.map((t, idx) => (
                 <button
-                  key={`q-${t.id}`}
+                  key={`q-${t.id}-${idx}`}
                   className={`ym-queue-item ${
                     !snapshot.metadata && previewTrack.id === t.id ? 'is-selected' : ''
                   }`}
-                  onClick={() => handlePlayTrack(t)}
+                  onClick={() => handlePlayTrack(t, queueItems)}
                 >
-                  <div className="ym-queue-art" style={{ background: t.artworkGradient }}>
-                    <Music2 size={14} />
+                  <div
+                    className="ym-queue-art"
+                    style={
+                      t.artworkUrl
+                        ? {
+                            backgroundImage: `url(${t.artworkUrl})`,
+                            backgroundSize: 'cover',
+                            backgroundPosition: 'center',
+                          }
+                        : { background: t.artworkGradient }
+                    }
+                  >
+                    {!t.artworkUrl && <Music2 size={14} />}
                   </div>
                   <div className="ym-queue-meta">
                     <strong>{t.title}</strong>
@@ -179,7 +297,7 @@ const MusicApp: React.FC = () => {
       <NowPlayingBar
         snapshot={snapshot}
         previewTrack={previewTrack}
-        isLiked={likedIds.has(currentLikeId)}
+        isLiked={isCurrentLiked}
         overlayVisible={settings.visible}
         queueOpen={queueOpen}
         errorBanner={errorBanner}

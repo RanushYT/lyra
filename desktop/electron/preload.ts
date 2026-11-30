@@ -73,6 +73,10 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   sendPlaybackCommand: (cmd: PlaybackCommand) =>
     ipcRenderer.invoke('lyra:playback-command', cmd),
 
+  /** Fetch public/unlisted YouTube playlist tracks by playlist ID */
+  fetchYouTubePlaylist: (playlistId: string) =>
+    ipcRenderer.invoke('lyra:fetch-yt-playlist', playlistId),
+
   /** Sync built-in YouTube IFrame playback with LyricsManager and Overlay */
   syncBuiltinPlayback: (payload: Omit<PlaybackPayload, 'type' | 'receivedAt'> | null) =>
     ipcRenderer.invoke('lyra:sync-builtin-playback', payload),

@@ -243,6 +243,32 @@ body {
   width: 100%;
 }
 
+.breeze-lyrics-stream--plain {
+  height: 100%;
+  max-height: 100%;
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding: 6px 6px 12px;
+  gap: 8px;
+}
+
+.breeze-lyrics-stream--plain::-webkit-scrollbar {
+  width: 5px;
+}
+
+.breeze-lyrics-stream--plain::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 138, 0.35);
+  border-radius: 999px;
+}
+
+.breeze-line-slot--plain {
+  font-size: 0.85em;
+  font-weight: 600;
+  opacity: 0.92;
+  cursor: default;
+  text-align: center;
+}
+
 .breeze-line-slot {
   width: 100%;
   display: flex;
@@ -1235,6 +1261,32 @@ body {
   justify-content: center;
   gap: 16px;
   width: 100%;
+}
+
+.fs-lyrics-list--plain {
+  height: 100%;
+  max-height: 100%;
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding: 32px 16px 48px 0;
+  gap: 14px;
+}
+
+.fs-lyrics-list--plain::-webkit-scrollbar {
+  width: 6px;
+}
+
+.fs-lyrics-list--plain::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 138, 0.32);
+  border-radius: 999px;
+}
+
+.fs-lyric-row--plain {
+  font-size: clamp(22px, 2.2vw, 30px);
+  font-weight: 600;
+  opacity: 0.92;
+  cursor: default;
+  line-height: 1.4;
 }
 
 .fs-lyric-row {

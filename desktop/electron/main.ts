@@ -662,6 +662,162 @@ ipcMain.handle(
   },
 );
 
+function extractYtInitialData(html: string): Record<string, unknown> | null {
+  const markers = ['var ytInitialData = ', 'window["ytInitialData"] = '];
+  for (const marker of markers) {
+    const idx = html.indexOf(marker);
+    if (idx === -1) continue;
+    const start = html.indexOf('{', idx + marker.length);
+    if (start === -1) continue;
+    let depth = 0;
+    let inStr = false;
+    let escaped = false;
+    for (let i = start; i < html.length; i++) {
+      const ch = html[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\' && inStr) {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = !inStr;
+        continue;
+      }
+      if (!inStr) {
+        if (ch === '{') depth++;
+        else if (ch === '}') {
+          depth--;
+          if (depth === 0) {
+            try {
+              return JSON.parse(html.slice(start, i + 1)) as Record<string, unknown>;
+            } catch {
+              return null;
+            }
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function collectPlaylistVideoRenderers(node: unknown, out: Array<Record<string, unknown>>): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectPlaylistVideoRenderers(item, out);
+    return;
+  }
+  const rec = node as Record<string, unknown>;
+  if (rec.playlistVideoRenderer && typeof rec.playlistVideoRenderer === 'object') {
+    out.push(rec.playlistVideoRenderer as Record<string, unknown>);
+    return;
+  }
+  for (const val of Object.values(rec)) {
+    collectPlaylistVideoRenderers(val, out);
+  }
+}
+
+function readYtText(obj: unknown): string {
+  if (!obj || typeof obj !== 'object') return '';
+  const rec = obj as { simpleText?: string; runs?: Array<{ text?: string }> };
+  if (typeof rec.simpleText === 'string') return rec.simpleText;
+  if (Array.isArray(rec.runs)) return rec.runs.map((r) => r.text ?? '').join('');
+  return '';
+}
+
+ipcMain.handle('lyra:fetch-yt-playlist', async (_event, playlistId: string) => {
+  if (typeof playlistId !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(playlistId.trim())) {
+    throw new Error('Invalid YouTube playlist ID');
+  }
+  const cleanId = playlistId.trim();
+  const playlistUrl = `https://www.youtube.com/playlist?list=${encodeURIComponent(cleanId)}`;
+
+  let oembedTitle = '';
+  let oembedAuthor = '';
+  let oembedThumb: string | undefined;
+  try {
+    const oRes = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(playlistUrl)}&format=json`,
+    );
+    if (oRes.ok) {
+      const oJson = (await oRes.json()) as {
+        title?: string;
+        author_name?: string;
+        thumbnail_url?: string;
+      };
+      oembedTitle = oJson.title?.trim() ?? '';
+      oembedAuthor = oJson.author_name?.trim() ?? '';
+      oembedThumb = oJson.thumbnail_url;
+    }
+  } catch {
+    // Optional metadata
+  }
+
+  const pageRes = await fetch(playlistUrl, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+      'Accept-Language': 'en-US,en;q=0.9',
+    },
+  });
+  if (!pageRes.ok) {
+    throw new Error(`Failed to load YouTube playlist (${pageRes.status})`);
+  }
+  const html = await pageRes.text();
+  const initialData = extractYtInitialData(html);
+  if (!initialData) {
+    throw new Error('Could not parse playlist data. Make sure the playlist is public or unlisted.');
+  }
+
+  const renderers: Array<Record<string, unknown>> = [];
+  collectPlaylistVideoRenderers(initialData, renderers);
+
+  const seen = new Set<string>();
+  const tracks = renderers
+    .map((r) => {
+      const videoId = typeof r.videoId === 'string' ? r.videoId : '';
+      if (!videoId || seen.has(videoId)) return null;
+      seen.add(videoId);
+      const title = readYtText(r.title).trim() || `YouTube Video (${videoId})`;
+      const artist =
+        readYtText(r.shortBylineText).replace(/\s*-\s*Topic$/i, '').trim() ||
+        oembedAuthor ||
+        'YouTube';
+      const lenSec = parseInt(String(r.lengthSeconds ?? '0'), 10);
+      const durationSec = Number.isFinite(lenSec) && lenSec > 0 ? lenSec : 0;
+      const thumbs = (r.thumbnail as { thumbnails?: Array<{ url?: string }> } | undefined)
+        ?.thumbnails;
+      const artworkUrl =
+        thumbs?.[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+      return {
+        id: `yt-${videoId}`,
+        videoId,
+        title,
+        artist,
+        album: oembedTitle || 'YouTube Playlist',
+        durationSec,
+        artworkUrl,
+      };
+    })
+    .filter((t): t is NonNullable<typeof t> => t !== null);
+
+  if (tracks.length === 0) {
+    throw new Error('No playable tracks found in this playlist.');
+  }
+
+  return {
+    playlistId: cleanId,
+    title: oembedTitle || 'Imported YouTube Playlist',
+    subtitle: oembedAuthor ? `By ${oembedAuthor}` : 'YouTube Playlist',
+    artworkUrl: oembedThumb || tracks[0]?.artworkUrl,
+    tracks,
+  };
+});
+
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
   settingsStore = new SettingsStore(path.join(userDataDir, 'lyra-settings.json'));

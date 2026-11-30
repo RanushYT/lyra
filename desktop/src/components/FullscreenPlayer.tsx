@@ -261,8 +261,24 @@ const FullscreenPlayer: React.FC = () => {
           </div>
         );
       case 'found': {
-        if (!currentLiveLine) {
+        if (!currentLiveLine && liveLines.length === 0) {
           return <div className="fs-status-msg">Lyrics found</div>;
+        }
+
+        if (liveSyncLevel === 'plain') {
+          return (
+            <div className="fs-lyrics-list fs-lyrics-list--plain" aria-label="Plain lyrics">
+              {liveLines.map((line) => (
+                <div
+                  key={line.id}
+                  className="fs-lyric-row fs-lyric-row--plain"
+                  style={{ color: baseInkColor }}
+                >
+                  {line.text || '\u00A0'}
+                </div>
+              ))}
+            </div>
+          );
         }
 
         const offsets = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
@@ -289,7 +305,7 @@ const FullscreenPlayer: React.FC = () => {
                     key={line.id}
                     className="fs-lyric-row fs-lyric-row--active"
                     onClick={() => {
-                      if (liveSyncLevel !== 'plain' && line.start > 0) {
+                      if (line.start > 0) {
                         seekTo(line.start / 1000);
                       }
                     }}
@@ -325,7 +341,7 @@ const FullscreenPlayer: React.FC = () => {
                   key={line.id}
                   className={`fs-lyric-row fs-lyric-row--dist-${dist}`}
                   onClick={() => {
-                    if (liveSyncLevel !== 'plain' && line.start > 0) {
+                    if (line.start > 0) {
                       seekTo(line.start / 1000);
                     }
                   }}

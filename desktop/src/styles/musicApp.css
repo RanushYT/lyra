@@ -1751,3 +1751,128 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* ── Playlist Importer & Saved Playlists ───────────────────── */
+
+.ym-import-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #ececee;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.ym-import-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ym-import-header div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ym-import-header strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.ym-import-header span {
+  font-size: 12.5px;
+  color: #6b7280;
+}
+
+.ym-import-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ym-import-form input {
+  flex: 1;
+  min-width: 240px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  color: #111827;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.ym-import-form input:focus {
+  background: #ffffff;
+  border-color: #e13c20;
+  box-shadow: 0 0 0 3px rgba(225, 60, 32, 0.08);
+}
+
+.ym-saved-playlists {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ym-saved-playlist-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #ececee;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.ym-saved-playlist-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ym-saved-playlist-art {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ym-saved-playlist-meta {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ym-saved-playlist-meta strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.ym-saved-playlist-meta span {
+  font-size: 12.5px;
+  color: #6b7280;
+}
+
+.ym-saved-playlist-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ym-saved-playlist-actions .ym-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

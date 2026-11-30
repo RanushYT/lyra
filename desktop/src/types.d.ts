@@ -43,6 +43,21 @@ declare global {
       action: 'TOGGLE_PLAY' | 'NEXT_TRACK' | 'PREV_TRACK' | 'SEEK' | 'SET_VOLUME' | 'TOGGLE_MUTE';
       value?: number;
     }) => Promise<boolean>;
+    fetchYouTubePlaylist: (playlistId: string) => Promise<{
+      playlistId: string;
+      title: string;
+      subtitle: string;
+      artworkUrl?: string;
+      tracks: Array<{
+        id: string;
+        videoId: string;
+        title: string;
+        artist: string;
+        album: string;
+        durationSec: number;
+        artworkUrl?: string;
+      }>;
+    }>;
     syncBuiltinPlayback: (
       payload: Omit<LivePlaybackPayload, 'type' | 'receivedAt'> | null,
     ) => Promise<boolean>;
