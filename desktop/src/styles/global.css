@@ -1,0 +1,982 @@
+/* ═══════════════════════════════════════════════════════════════
+   LYRA – Global Styles (Breeze Mode Light Glassmorphism + Settings)
+   ═══════════════════════════════════════════════════════════════ */
+
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: 'Figtree', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background: transparent !important;
+}
+
+/* ── Breeze Mode Floating Card ─────────────────────────────── */
+
+.breeze-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 22px 28px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 32px;
+  border: 1px solid #E2E4E7;
+  box-shadow:
+    0 24px 60px -12px rgba(24, 26, 28, 0.16),
+    0 8px 24px -4px rgba(24, 26, 28, 0.06);
+  -webkit-app-region: drag;
+  app-region: drag;
+  color: #181A1C;
+  user-select: none;
+  overflow: hidden;
+  transition: border-radius 0.2s ease, padding 0.2s ease;
+}
+
+.lyra-mode--compact {
+  padding: 16px 24px 14px;
+}
+
+.lyra-overlay--locked {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.breeze-drag-pill {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40px;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(226, 228, 231, 0.85);
+  pointer-events: none;
+}
+
+/* ── Header (AppBar) ───────────────────────────────────────── */
+
+.breeze-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-top: 4px;
+  gap: 12px;
+}
+
+.breeze-header-left {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.breeze-music-badge {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: #FFEEEA;
+  color: #F44C26;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(24, 26, 28, 0.06);
+  transition: transform 0.15s ease;
+}
+
+.breeze-music-badge:hover {
+  transform: scale(1.06);
+}
+
+.breeze-badge-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.breeze-header-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+  max-width: 60%;
+}
+
+.breeze-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.breeze-song-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #181A1C;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.breeze-chevron-btn {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #66686D;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 6px;
+  transition: color 0.15s ease, transform 0.2s ease;
+}
+
+.breeze-chevron-btn:hover {
+  color: #181A1C;
+}
+
+.breeze-chevron-btn svg.is-rotated {
+  transform: rotate(180deg);
+}
+
+.breeze-song-artist {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #66686D;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.breeze-eq {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 14px;
+  margin-top: 4px;
+}
+
+.breeze-eq-bar {
+  width: 2.5px;
+  border-radius: 9999px;
+  background: #F44C26;
+}
+
+.breeze-header-right {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.breeze-nav-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #66686D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.breeze-nav-btn:hover {
+  color: #181A1C;
+  background: #F1F5F9;
+}
+
+.breeze-nav-btn.is-active {
+  color: #F44C26;
+  background: #FFEEEA;
+}
+
+/* ── Lyrics Section ────────────────────────────────────────── */
+
+.breeze-lyrics-section {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 8px 4px;
+  overflow: hidden;
+}
+
+.breeze-lyrics-stream {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.breeze-line-slot {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 2px 6px;
+  cursor: pointer;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.breeze-line-slot--past1 {
+  opacity: 0.52;
+  font-size: 0.76em;
+  font-weight: 500;
+}
+
+.breeze-line-slot--active {
+  opacity: 1;
+  font-size: 1em;
+  font-weight: 800;
+  padding: 5px 6px;
+}
+
+.breeze-line-slot--next1 {
+  opacity: 0.68;
+  font-size: 0.78em;
+  font-weight: 500;
+}
+
+.breeze-line-slot--next2 {
+  opacity: 0.36;
+  font-size: 0.68em;
+  font-weight: 400;
+}
+
+.lyra-words-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 0.32em;
+  row-gap: 4px;
+  max-width: 100%;
+}
+
+.lyra-word {
+  line-height: 1.28;
+  transform-origin: center center;
+  padding-bottom: 2px;
+  transition: font-weight 0.15s ease;
+}
+
+.lyra-word--active::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: var(--lyra-accent, #F44C26);
+  opacity: 0.85;
+}
+
+.breeze-lyric-line {
+  line-height: 1.25;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.breeze-status-msg {
+  font-size: 15px;
+  font-weight: 500;
+  color: #66686D;
+}
+
+.breeze-status-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.breeze-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border: 1px solid rgba(244, 76, 38, 0.35);
+  border-radius: 9999px;
+  background: #FFEEEA;
+  color: #F44C26;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ── Footer / Playback Section ─────────────────────────────── */
+
+.breeze-footer {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  padding-top: 12px;
+  border-top: 1px solid rgba(226, 228, 231, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.breeze-scrubber-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.breeze-scrubber-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: #E2E4E7;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.breeze-scrubber-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 9999px;
+  background: #F44C26;
+}
+
+.breeze-scrubber-thumb {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translate(50%, -50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid #F44C26;
+  box-shadow: 0 2px 6px rgba(24, 26, 28, 0.2);
+  transition: transform 0.12s ease;
+}
+
+.breeze-scrubber-track:hover .breeze-scrubber-thumb {
+  transform: translate(50%, -50%) scale(1.2);
+}
+
+.breeze-time-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #66686D;
+  font-variant-numeric: tabular-nums;
+}
+
+.breeze-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.breeze-transport {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.breeze-skip-btn {
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #181A1C;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.12s ease;
+}
+
+.breeze-skip-btn:hover:not(:disabled) {
+  color: #F44C26;
+  transform: scale(1.06);
+}
+
+.breeze-skip-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.breeze-skip-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.breeze-play-btn {
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: 50%;
+  background: #F44C26;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.14s ease;
+}
+
+.breeze-play-btn:hover {
+  filter: brightness(1.06);
+  transform: scale(1.05);
+}
+
+.breeze-play-btn:active {
+  transform: scale(0.95);
+}
+
+.breeze-right-accessories {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.breeze-accessory-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #66686D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.breeze-right-accessories .breeze-accessory-btn:hover:not(:disabled) {
+  color: #181A1C;
+  background: #F1F5F9;
+}
+
+.breeze-accessory-btn:hover:not(:disabled) {
+  color: #F44C26;
+  background: rgba(255, 238, 234, 0.65);
+}
+
+.breeze-accessory-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.breeze-popover-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.breeze-popover {
+  position: absolute;
+  bottom: 42px;
+  right: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid #E2E4E7;
+  box-shadow: 0 10px 25px rgba(24, 26, 28, 0.14);
+  z-index: 30;
+}
+
+.breeze-popover input[type='range'] {
+  width: 96px;
+}
+
+.breeze-volume-popover {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.breeze-mute-mini-btn {
+  border: none;
+  background: transparent;
+  color: #66686D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.breeze-mute-mini-btn:hover {
+  color: #F44C26;
+}
+
+.breeze-info-popover {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #181A1C;
+}
+
+.breeze-sync-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 245px;
+  padding: 10px 12px;
+}
+
+.breeze-sync-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #66686D;
+  white-space: nowrap;
+}
+
+.breeze-sync-offset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #E2E4E7;
+}
+
+.breeze-sync-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #181A1C;
+}
+
+.breeze-sync-btns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.breeze-offset-btn {
+  border: 1px solid #E2E4E7;
+  background: #F8F9FA;
+  color: #181A1C;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.breeze-offset-btn:hover {
+  border-color: #F44C26;
+  color: #F44C26;
+  background: #FFEEEA;
+}
+
+.breeze-offset-value {
+  border: none;
+  background: transparent;
+  color: #F44C26;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.breeze-accessory-btn.is-offset-active {
+  color: #F44C26;
+  background: #FFEEEA;
+}
+
+.lyra-conn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.lyra-conn-dot--connected {
+  background: #22c55e;
+}
+
+.lyra-conn-dot--connecting {
+  background: #f59e0b;
+}
+
+.lyra-conn-dot--disconnected {
+  background: #9ca3af;
+}
+
+/* Dark theme overrides when user selects Dark Solid in Settings */
+.breeze-card--dark .breeze-song-title,
+.breeze-card--dark .breeze-skip-btn {
+  color: #F8FAFC;
+}
+
+.breeze-card--dark .breeze-song-artist,
+.breeze-card--dark .breeze-time-row,
+.breeze-card--dark .breeze-nav-btn,
+.breeze-card--dark .breeze-accessory-btn,
+.breeze-card--dark .breeze-chevron-btn,
+.breeze-card--dark .breeze-status-msg {
+  color: rgba(203, 213, 225, 0.72);
+}
+
+.breeze-card--dark .breeze-footer {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+.breeze-card--dark .breeze-scrubber-track {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LYRA – Dedicated Settings Window
+   ═══════════════════════════════════════════════════════════════ */
+
+.settings-shell {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: #0e0c18;
+  color: #e4e4f0;
+  font-family: 'Figtree', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.settings-sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 14px;
+  background: #141222;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #ff8a70;
+  padding: 4px 8px 18px;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(220, 220, 238, 0.65);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.settings-nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+.settings-nav-item.is-active {
+  background: rgba(244, 76, 38, 0.18);
+  color: #ffffff;
+}
+
+.settings-sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.settings-quick-btn,
+.settings-reset-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(228, 228, 240, 0.85);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.settings-quick-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.settings-reset-btn:hover {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.12);
+  color: #fca5a5;
+}
+
+.settings-content {
+  flex: 1;
+  padding: 24px 28px;
+  overflow-y: auto;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 520px;
+}
+
+.settings-section h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-top: 6px;
+}
+
+.settings-desc {
+  font-size: 12.5px;
+  color: rgba(210, 210, 232, 0.55);
+  margin-top: -8px;
+}
+
+.settings-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.settings-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #e4e4f0;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.settings-choice-card strong {
+  font-size: 13px;
+}
+
+.settings-choice-card span {
+  font-size: 11px;
+  color: rgba(210, 210, 232, 0.55);
+  line-height: 1.35;
+}
+
+.settings-choice-card.is-selected {
+  border-color: #F44C26;
+  background: rgba(244, 76, 38, 0.14);
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+  color: #e4e4f0;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.settings-list-row div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-list-row strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.settings-list-row span {
+  font-size: 11px;
+  color: rgba(210, 210, 232, 0.5);
+}
+
+.settings-radio-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+
+.settings-list-row.is-selected {
+  border-color: #F44C26;
+  background: rgba(244, 76, 38, 0.12);
+}
+
+.settings-list-row.is-selected .settings-radio-dot {
+  border-color: #F44C26;
+  background: #F44C26;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-field label {
+  font-size: 12.5px;
+  color: rgba(228, 228, 240, 0.8);
+}
+
+.settings-field input[type='range'] {
+  width: 100%;
+  accent-color: #F44C26;
+}
+
+.settings-field select,
+.settings-field input[type='text'] {
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: #171528;
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.settings-segmented {
+  display: flex;
+  gap: 6px;
+}
+
+.settings-segmented--wrap {
+  flex-wrap: wrap;
+}
+
+.settings-segmented button {
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(228, 228, 240, 0.75);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-segmented button.is-selected {
+  border-color: #F44C26;
+  background: rgba(244, 76, 38, 0.18);
+  color: #ffffff;
+}
+
+.settings-color-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.settings-color-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12.5px;
+}
+
+.settings-color-item input[type='color'] {
+  width: 28px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: rgba(228, 228, 240, 0.85);
+  cursor: pointer;
+}
+
+.settings-toggle input[type='checkbox'] {
+  accent-color: #F44C26;
+  width: 15px;
+  height: 15px;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}

@@ -1,0 +1,536 @@
+import {
+  app,
+  BrowserWindow,
+  screen,
+  ipcMain,
+  session,
+  globalShortcut,
+  type Display,
+} from 'electron';
+import path from 'path';
+import {
+  LyraWebSocketServer,
+  type ConnectionStatus,
+  type PlaybackCommand,
+  type PlaybackPayload,
+} from './wsServer';
+import { LyricsCache } from '../src/services/lyrics/lyricsCache';
+import { LyricsManager } from '../src/services/lyrics/LyricsManager';
+import type { LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
+import { SettingsStore } from './settingsStore';
+import { LyraTrayManager } from './tray';
+import type {
+  DisplayMode,
+  LyraSettings,
+  MonitorInfo,
+} from '../src/types/settings';
+
+const isDev = !app.isPackaged;
+const MARGIN = 48;
+
+let mainWindow: BrowserWindow | null = null;
+let settingsWindow: BrowserWindow | null = null;
+let latestConnectionStatus: ConnectionStatus = 'DISCONNECTED';
+let latestPlayback: PlaybackPayload | null = null;
+let lyricsManager: LyricsManager | null = null;
+let settingsStore: SettingsStore | null = null;
+let trayManager: LyraTrayManager | null = null;
+let isApplyingBounds = false;
+let moveDebounceTimer: NodeJS.Timeout | null = null;
+
+function getAvailableMonitors(): MonitorInfo[] {
+  const primaryId = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d, idx) => ({
+    id: d.id,
+    label: d.label
+      ? `${d.label}${d.id === primaryId ? ' (Primary)' : ''} — ${d.bounds.width}×${d.bounds.height}`
+      : `Display ${idx + 1}${d.id === primaryId ? ' (Primary)' : ''} — ${d.bounds.width}×${d.bounds.height}`,
+    isPrimary: d.id === primaryId,
+    bounds: { ...d.bounds },
+    workArea: { ...d.workArea },
+  }));
+}
+
+function resolveTargetDisplay(settings: LyraSettings): Display {
+  const displays = screen.getAllDisplays();
+  if (settings.selectedMonitorId !== null) {
+    const found = displays.find((d) => d.id === settings.selectedMonitorId);
+    if (found) return found;
+  }
+  return screen.getPrimaryDisplay();
+}
+
+function computeOverlayBounds(settings: LyraSettings): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const display = resolveTargetDisplay(settings);
+  const { workArea } = display;
+  const width = Math.min(settings.width, workArea.width);
+  const height = Math.min(settings.height, workArea.height);
+
+  if (
+    settings.positionPreset === 'custom' &&
+    typeof settings.customX === 'number' &&
+    typeof settings.customY === 'number'
+  ) {
+    const clampedX = Math.max(
+      workArea.x,
+      Math.min(settings.customX, workArea.x + workArea.width - width),
+    );
+    const clampedY = Math.max(
+      workArea.y,
+      Math.min(settings.customY, workArea.y + workArea.height - height),
+    );
+    return { x: Math.round(clampedX), y: Math.round(clampedY), width, height };
+  }
+
+  const x = Math.round(workArea.x + (workArea.width - width) / 2);
+  let y = workArea.y + workArea.height - height - MARGIN;
+
+  if (settings.positionPreset === 'top') {
+    y = workArea.y + MARGIN;
+  } else if (settings.positionPreset === 'center') {
+    y = Math.round(workArea.y + (workArea.height - height) / 2);
+  }
+
+  return { x, y, width, height };
+}
+
+function broadcastToWindows(channel: string, data: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, data);
+  }
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send(channel, data);
+  }
+}
+
+function applySettingsToOverlay(
+  prev: LyraSettings | null,
+  next: LyraSettings,
+): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  mainWindow.setAlwaysOnTop(next.alwaysOnTop, 'screen-saver');
+  mainWindow.setResizable(!next.locked);
+  mainWindow.setMovable(!next.locked);
+  mainWindow.setIgnoreMouseEvents(next.clickThrough, { forward: true });
+
+  const geometryChanged =
+    !prev ||
+    prev.width !== next.width ||
+    prev.height !== next.height ||
+    prev.positionPreset !== next.positionPreset ||
+    prev.selectedMonitorId !== next.selectedMonitorId ||
+    (next.positionPreset === 'custom' &&
+      (prev.customX !== next.customX || prev.customY !== next.customY));
+
+  if (geometryChanged) {
+    const bounds = computeOverlayBounds(next);
+    isApplyingBounds = true;
+    mainWindow.setBounds(bounds);
+    setTimeout(() => {
+      isApplyingBounds = false;
+    }, 100);
+  }
+
+  if (next.visible && !mainWindow.isVisible()) {
+    mainWindow.showInactive();
+  } else if (!next.visible && mainWindow.isVisible()) {
+    mainWindow.hide();
+  }
+}
+
+function registerShortcuts(settings: LyraSettings): void {
+  globalShortcut.unregisterAll();
+
+  const tryRegister = (accelerator: string, handler: () => void) => {
+    if (!accelerator || !accelerator.trim()) return;
+    try {
+      globalShortcut.register(accelerator.trim(), handler);
+    } catch {
+      // Ignore invalid accelerator strings gracefully
+    }
+  };
+
+  tryRegister(settings.shortcuts.toggleVisibility, () => {
+    if (!settingsStore) return;
+    const prev = settingsStore.get();
+    const next = settingsStore.update({ visible: !prev.visible });
+    applySettingsAndNotify(prev, next);
+  });
+
+  tryRegister(settings.shortcuts.toggleLock, () => {
+    if (!settingsStore) return;
+    const prev = settingsStore.get();
+    const next = settingsStore.update({ locked: !prev.locked });
+    applySettingsAndNotify(prev, next);
+  });
+
+  tryRegister(settings.shortcuts.cycleMode, () => {
+    if (!settingsStore) return;
+    const prev = settingsStore.get();
+    const order: DisplayMode[] = ['compact', 'expanded', 'karaoke'];
+    const idx = order.indexOf(prev.displayMode);
+    const nextMode = order[(idx + 1) % order.length];
+    const next = settingsStore.update({ displayMode: nextMode });
+    applySettingsAndNotify(prev, next);
+  });
+}
+
+function applyStartupSetting(startWithWindows: boolean): void {
+  try {
+    app.setLoginItemSettings({ openAtLogin: startWithWindows });
+  } catch {
+    // Ignore on unsupported environments
+  }
+}
+
+function applySettingsAndNotify(
+  prev: LyraSettings | null,
+  next: LyraSettings,
+): void {
+  applySettingsToOverlay(prev, next);
+  trayManager?.updateMenu(next);
+
+  if (
+    !prev ||
+    prev.shortcuts.toggleVisibility !== next.shortcuts.toggleVisibility ||
+    prev.shortcuts.toggleLock !== next.shortcuts.toggleLock ||
+    prev.shortcuts.cycleMode !== next.shortcuts.cycleMode
+  ) {
+    registerShortcuts(next);
+  }
+
+  if (!prev || prev.startWithWindows !== next.startWithWindows) {
+    applyStartupSetting(next.startWithWindows);
+  }
+
+  broadcastToWindows('lyra:settings-update', next);
+}
+
+const wsServer = new LyraWebSocketServer({
+  onStatusChange: (status) => {
+    latestConnectionStatus = status;
+    if (status === 'DISCONNECTED') {
+      latestPlayback = null;
+      lyricsManager?.reset();
+    }
+    broadcastToWindows('lyra:connection-status', status);
+  },
+  onPlaybackEvent: (payload) => {
+    latestPlayback = payload;
+    broadcastToWindows('lyra:playback-update', payload);
+    if (!payload) {
+      lyricsManager?.reset();
+    } else {
+      void lyricsManager?.handleTrack({
+        videoId: payload.videoId,
+        title: payload.title,
+        artist: payload.artist,
+        duration: payload.duration,
+      });
+    }
+  },
+});
+
+function loadRendererUrl(win: BrowserWindow, view?: 'settings'): void {
+  const query = view ? `?view=${view}` : '';
+  if (isDev) {
+    const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
+    const base = devServerUrl.replace(/\/$/, '');
+    win.loadURL(`${base}/${query}`);
+  } else {
+    win.loadFile(path.join(__dirname, '../dist/index.html'), {
+      search: view ? `view=${view}` : undefined,
+    });
+  }
+}
+
+function createOverlayWindow(): void {
+  const settings = settingsStore!.get();
+  const bounds = computeOverlayBounds(settings);
+
+  mainWindow = new BrowserWindow({
+    width: bounds.width,
+    height: bounds.height,
+    x: bounds.x,
+    y: bounds.y,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    resizable: !settings.locked,
+    movable: !settings.locked,
+    minWidth: 480,
+    minHeight: 140,
+    maxWidth: 1400,
+    maxHeight: 820,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    if (!mainWindow) return;
+    applySettingsToOverlay(null, settingsStore!.get());
+  });
+
+  const handleBoundsPersist = () => {
+    if (isApplyingBounds || !mainWindow || mainWindow.isDestroyed() || !settingsStore) return;
+    if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
+    moveDebounceTimer = setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed() || !settingsStore) return;
+      const b = mainWindow.getBounds();
+      const matchedDisplay = screen.getDisplayMatching(b);
+      const prev = settingsStore.get();
+      const next = settingsStore.update({
+        width: b.width,
+        height: b.height,
+        customX: b.x,
+        customY: b.y,
+        positionPreset: 'custom',
+        selectedMonitorId: matchedDisplay.id,
+      });
+      if (
+        prev.customX !== next.customX ||
+        prev.customY !== next.customY ||
+        prev.width !== next.width ||
+        prev.height !== next.height
+      ) {
+        broadcastToWindows('lyra:settings-update', next);
+      }
+    }, 250);
+  };
+
+  mainWindow.on('moved', handleBoundsPersist);
+  mainWindow.on('resized', handleBoundsPersist);
+
+  loadRendererUrl(mainWindow);
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function createSettingsWindow(): void {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    if (settingsWindow.isMinimized()) settingsWindow.restore();
+    settingsWindow.focus();
+    return;
+  }
+
+  settingsWindow = new BrowserWindow({
+    width: 780,
+    height: 680,
+    minWidth: 640,
+    minHeight: 540,
+    title: 'Lyra Settings',
+    backgroundColor: '#0e0c18',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  settingsWindow.once('ready-to-show', () => {
+    settingsWindow?.show();
+  });
+
+  loadRendererUrl(settingsWindow, 'settings');
+
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+  });
+}
+
+// IPC Handlers
+ipcMain.handle('app:quit', () => {
+  app.quit();
+});
+
+ipcMain.handle('window:setOpacity', (_event, opacity: number) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setOpacity(Math.max(0.2, Math.min(1, opacity)));
+  }
+});
+
+ipcMain.handle('lyra:get-initial-state', () => {
+  return {
+    connectionStatus: latestConnectionStatus,
+    playback: latestPlayback,
+    lyricsState: lyricsManager?.getLastResult() ?? {
+      state: 'idle',
+      trackKey: '',
+      lyrics: null,
+    },
+    settings: settingsStore?.get(),
+    monitors: getAvailableMonitors(),
+  };
+});
+
+ipcMain.handle('lyra:retry-lyrics', async () => {
+  if (!lyricsManager) return null;
+  return lyricsManager.retryCurrentTrack();
+});
+
+ipcMain.handle('lyra:update-settings', (_event, patch: Partial<LyraSettings>) => {
+  if (!settingsStore) return null;
+  const prev = settingsStore.get();
+  const next = settingsStore.update(patch);
+  applySettingsAndNotify(prev, next);
+  return next;
+});
+
+ipcMain.handle('lyra:reset-settings', () => {
+  if (!settingsStore) return null;
+  const prev = settingsStore.get();
+  const next = settingsStore.reset();
+  applySettingsAndNotify(prev, next);
+  return next;
+});
+
+ipcMain.handle('lyra:open-settings', () => {
+  createSettingsWindow();
+});
+
+ipcMain.handle('lyra:get-monitors', () => {
+  return getAvailableMonitors();
+});
+
+const VALID_COMMAND_ACTIONS = new Set([
+  'TOGGLE_PLAY',
+  'NEXT_TRACK',
+  'PREV_TRACK',
+  'SEEK',
+  'SET_VOLUME',
+  'TOGGLE_MUTE',
+]);
+
+ipcMain.handle('lyra:playback-command', (_event, cmd: PlaybackCommand) => {
+  if (!cmd || typeof cmd.action !== 'string' || !VALID_COMMAND_ACTIONS.has(cmd.action)) {
+    return false;
+  }
+  if (cmd.value !== undefined && (typeof cmd.value !== 'number' || !Number.isFinite(cmd.value))) {
+    return false;
+  }
+  return wsServer.sendCommand(cmd);
+});
+
+app.whenReady().then(() => {
+  const userDataDir = app.getPath('userData');
+  settingsStore = new SettingsStore(path.join(userDataDir, 'lyra-settings.json'));
+
+  const cachePath = path.join(userDataDir, 'lyra-lyrics-cache.json');
+  lyricsManager = new LyricsManager({
+    cache: new LyricsCache(cachePath),
+    onStateChange: (event: LyricsResultEvent) => {
+      broadcastToWindows('lyra:lyrics-update', event);
+    },
+  });
+
+  trayManager = new LyraTrayManager({
+    onToggleVisibility: () => {
+      if (!settingsStore) return;
+      const prev = settingsStore.get();
+      const next = settingsStore.update({ visible: !prev.visible });
+      applySettingsAndNotify(prev, next);
+    },
+    onToggleLock: () => {
+      if (!settingsStore) return;
+      const prev = settingsStore.get();
+      const next = settingsStore.update({ locked: !prev.locked });
+      applySettingsAndNotify(prev, next);
+    },
+    onToggleClickThrough: () => {
+      if (!settingsStore) return;
+      const prev = settingsStore.get();
+      const next = settingsStore.update({ clickThrough: !prev.clickThrough });
+      applySettingsAndNotify(prev, next);
+    },
+    onSetDisplayMode: (mode) => {
+      if (!settingsStore) return;
+      const prev = settingsStore.get();
+      const next = settingsStore.update({ displayMode: mode });
+      applySettingsAndNotify(prev, next);
+    },
+    onOpenSettings: () => createSettingsWindow(),
+    onQuit: () => app.quit(),
+  });
+
+  if (!isDev) {
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': [
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:;",
+          ],
+        },
+      });
+    });
+  }
+
+  wsServer.start();
+  createOverlayWindow();
+
+  const initialSettings = settingsStore.get();
+  trayManager.init(initialSettings);
+  registerShortcuts(initialSettings);
+  applyStartupSetting(initialSettings.startWithWindows);
+
+  const handleDisplayChange = () => {
+    if (!settingsStore) return;
+    const monitors = getAvailableMonitors();
+    broadcastToWindows('lyra:monitors-update', monitors);
+
+    const current = settingsStore.get();
+    const stillExists =
+      current.selectedMonitorId === null ||
+      monitors.some((m) => m.id === current.selectedMonitorId);
+    if (!stillExists) {
+      const next = settingsStore.update({
+        selectedMonitorId: screen.getPrimaryDisplay().id,
+        positionPreset: current.positionPreset === 'custom' ? 'bottom' : current.positionPreset,
+      });
+      applySettingsAndNotify(current, next);
+    } else {
+      applySettingsToOverlay(null, current);
+    }
+  };
+
+  screen.on('display-added', handleDisplayChange);
+  screen.on('display-removed', handleDisplayChange);
+  screen.on('display-metrics-changed', handleDisplayChange);
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  trayManager?.destroy();
+  wsServer.stop();
+});
+
+app.on('window-all-closed', () => {
+  if (!settingsStore?.get().minimizeToTray) {
+    app.quit();
+  }
+});
+
+app.on('activate', () => {
+  if (!mainWindow) {
+    createOverlayWindow();
+  }
+});

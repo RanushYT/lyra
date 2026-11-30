@@ -1,0 +1,102 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type {
+  ConnectionStatus,
+  PlaybackCommand,
+  PlaybackPayload,
+} from './wsServer';
+import type { LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
+import type { LyraSettings, MonitorInfo } from '../src/types/settings';
+
+/**
+ * Secure preload script.
+ * Exposes only specific, controlled APIs to the renderer via contextBridge.
+ * No unrestricted Node.js or IPC access is provided.
+ */
+contextBridge.exposeInMainWorld('lyraAPI', {
+  /** Request the application to quit */
+  quit: () => ipcRenderer.invoke('app:quit'),
+
+  /** Set the overlay window opacity (0.0 – 1.0) */
+  setOpacity: (opacity: number) => ipcRenderer.invoke('window:setOpacity', opacity),
+
+  /** Platform identifier */
+  platform: process.platform,
+
+  /** Fetch current WebSocket status, playback state, lyrics, settings, and monitors */
+  getInitialState: () => ipcRenderer.invoke('lyra:get-initial-state'),
+
+  /** Subscribe to real-time playback updates from YouTube Music */
+  onPlaybackUpdate: (callback: (payload: PlaybackPayload | null) => void) => {
+    const listener = (_event: IpcRendererEvent, payload: PlaybackPayload | null) => {
+      callback(payload);
+    };
+    ipcRenderer.on('lyra:playback-update', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:playback-update', listener);
+    };
+  },
+
+  /** Subscribe to WebSocket connection status changes */
+  onConnectionStatus: (callback: (status: ConnectionStatus) => void) => {
+    const listener = (_event: IpcRendererEvent, status: ConnectionStatus) => {
+      callback(status);
+    };
+    ipcRenderer.on('lyra:connection-status', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:connection-status', listener);
+    };
+  },
+
+  /** Subscribe to automatic lyrics retrieval updates */
+  onLyricsUpdate: (callback: (event: LyricsResultEvent) => void) => {
+    const listener = (_event: IpcRendererEvent, event: LyricsResultEvent) => {
+      callback(event);
+    };
+    ipcRenderer.on('lyra:lyrics-update', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:lyrics-update', listener);
+    };
+  },
+
+  /** Request a manual retry for the current track's lyrics */
+  retryLyrics: () => ipcRenderer.invoke('lyra:retry-lyrics'),
+
+  /** Send a validated playback control command to YouTube Music */
+  sendPlaybackCommand: (cmd: PlaybackCommand) =>
+    ipcRenderer.invoke('lyra:playback-command', cmd),
+
+  /** Update user customization settings */
+  updateSettings: (patch: Partial<LyraSettings>) =>
+    ipcRenderer.invoke('lyra:update-settings', patch),
+
+  /** Reset customization settings to defaults */
+  resetSettings: () => ipcRenderer.invoke('lyra:reset-settings'),
+
+  /** Open the dedicated Settings window */
+  openSettings: () => ipcRenderer.invoke('lyra:open-settings'),
+
+  /** Fetch connected monitors */
+  getMonitors: () => ipcRenderer.invoke('lyra:get-monitors'),
+
+  /** Subscribe to settings changes */
+  onSettingsUpdate: (callback: (settings: LyraSettings) => void) => {
+    const listener = (_event: IpcRendererEvent, settings: LyraSettings) => {
+      callback(settings);
+    };
+    ipcRenderer.on('lyra:settings-update', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:settings-update', listener);
+    };
+  },
+
+  /** Subscribe to monitor layout changes */
+  onMonitorsUpdate: (callback: (monitors: MonitorInfo[]) => void) => {
+    const listener = (_event: IpcRendererEvent, monitors: MonitorInfo[]) => {
+      callback(monitors);
+    };
+    ipcRenderer.on('lyra:monitors-update', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:monitors-update', listener);
+    };
+  },
+});

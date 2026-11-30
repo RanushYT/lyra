@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Lyra – YouTube Music Connector",
+  "version": "1.0.0",
+  "description": "Detects YouTube Music playback and streams song metadata and timestamps to the Lyra desktop lyrics overlay.",
+  "permissions": ["tabs"],
+  "host_permissions": ["https://music.youtube.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
