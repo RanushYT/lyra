@@ -1,8 +1,10 @@
 import type {
+  LyricsData,
   LyricsProvider,
   LyricsQuery,
   LyricsResultEvent,
   ProviderCandidate,
+  SyncLevel,
 } from './LyricsProvider';
 import { LiriQoProvider } from './LiriQoProvider';
 import { LRCLIBProvider } from './LRCLIBProvider';
@@ -16,13 +18,12 @@ export interface LyricsManagerOptions {
 }
 
 function buildTrackKey(query: LyricsQuery): string {
-  if (query.videoId) {
-    return `vid:${query.videoId}`;
-  }
   const t = normalizeMetadataText(query.title);
   const a = normalizeMetadataText(query.artist);
   const d = typeof query.duration === 'number' && query.duration > 0 ? Math.round(query.duration) : 0;
-  return `meta:${t}::${a}::${d}`;
+  // Always include normalized title + artist so a stale videoId on SPA auto-advance
+  // never blocks fetching lyrics for the new song.
+  return query.videoId ? `vid:${query.videoId}::${t}::${a}` : `meta:${t}::${a}::${d}`;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -89,6 +90,67 @@ export class LyricsManager {
   public async retryCurrentTrack(): Promise<LyricsResultEvent | null> {
     if (!this.lastQuery) return null;
     return this.handleTrack(this.lastQuery, true);
+  }
+
+  /**
+   * Manual search across all providers for user-entered title/artist.
+   * Returns ranked candidates without modifying active playback state.
+   */
+  public async searchCandidates(query: LyricsQuery): Promise<LyricsData[]> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(new Error('Search timeout')), 12_000);
+
+    try {
+      const results = await Promise.allSettled(
+        this.providers.map((p) => p.fetchLyrics(query, controller.signal)),
+      );
+
+      const collected: LyricsData[] = [];
+      for (const res of results) {
+        if (res.status === 'fulfilled') {
+          for (const cand of res.value) {
+            if (cand.lyrics.lines.length > 0 || cand.lyrics.instrumental) {
+              collected.push(cand.lyrics);
+            }
+          }
+        }
+      }
+
+      const rank: Record<SyncLevel, number> = {
+        word: 4,
+        syllable: 3,
+        line: 2,
+        plain: 1,
+      };
+      collected.sort((a, b) => (rank[b.syncLevel] ?? 0) - (rank[a.syncLevel] ?? 0));
+      return collected;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * Apply manually chosen lyrics to the current track and persist in cache.
+   */
+  public applyManualLyrics(lyrics: LyricsData): LyricsResultEvent {
+    const trackKey = this.currentTrackKey ?? buildTrackKey({
+      title: lyrics.title,
+      artist: lyrics.artist,
+      duration: lyrics.duration,
+    });
+
+    if (this.lastQuery) {
+      this.cache.set(this.lastQuery, lyrics);
+    }
+
+    const event: LyricsResultEvent = {
+      state: lyrics.instrumental ? 'instrumental' : 'found',
+      trackKey,
+      lyrics,
+      fromCache: false,
+    };
+    this.emit(event);
+    return event;
   }
 
   /**

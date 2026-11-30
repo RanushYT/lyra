@@ -66,6 +66,7 @@ export interface LyraSettings {
   shortcuts: ShortcutSettings;
   minimizeToTray: boolean;
   startWithWindows: boolean;
+  youtubeApiKey: string;
 }
 
 export interface MonitorInfo {
@@ -116,4 +117,5 @@ export const DEFAULT_LYRA_SETTINGS: LyraSettings = {
   },
   minimizeToTray: true,
   startWithWindows: false,
+  youtubeApiKey: '',
 };

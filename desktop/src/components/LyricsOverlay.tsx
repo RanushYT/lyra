@@ -17,8 +17,10 @@ import {
   ListMusic,
   Layers,
   Maximize2,
+  Search,
 } from 'lucide-react';
 import Word from './Word';
+import LyricsSearchModal from './LyricsSearchModal';
 import { usePlayback } from '../hooks/usePlayback';
 import { useSettings } from '../hooks/useSettings';
 import { mockWords, MOCK_LINE_DURATION } from '../data/mockLyrics';
@@ -164,11 +166,14 @@ const LyricsOverlay: React.FC = () => {
     setVolume,
     toggleMute,
     retryLyrics,
+    searchLyrics,
+    selectLyrics,
   } = usePlayback();
 
   const { settings, updateSettings, openSettings } = useSettings();
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [showInfoPopover, setShowInfoPopover] = useState(false);
+  const [showSearchModal, setShowSearchModal] = useState(false);
   const [isDraggingSeek, setIsDraggingSeek] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
@@ -645,6 +650,26 @@ const LyricsOverlay: React.FC = () => {
           </div>
 
           <div className="breeze-right-accessories">
+            <button
+              className="breeze-accessory-btn"
+              onClick={retryLyrics}
+              disabled={!isLive}
+              title={isLive ? 'Refresh lyrics (re-fetch)' : 'Refresh (connect YouTube Music)'}
+              aria-label="Refresh lyrics"
+            >
+              <RotateCw size={16} />
+            </button>
+
+            <button
+              className="breeze-accessory-btn"
+              onClick={() => setShowSearchModal(true)}
+              disabled={!isLive}
+              title={isLive ? 'Search lyrics manually' : 'Search (connect YouTube Music)'}
+              aria-label="Search lyrics manually"
+            >
+              <Search size={16} />
+            </button>
+
             <div
               className="breeze-popover-wrap"
               onMouseEnter={() => isLive && setShowVolumeSlider(true)}
@@ -762,6 +787,16 @@ const LyricsOverlay: React.FC = () => {
           </div>
         </div>
       </footer>
+
+      <LyricsSearchModal
+        isOpen={showSearchModal}
+        initialTitle={song.title}
+        initialArtist={song.artist}
+        accentColor={accent}
+        onClose={() => setShowSearchModal(false)}
+        onSearch={searchLyrics}
+        onSelect={selectLyrics}
+      />
     </motion.div>
   );
 };

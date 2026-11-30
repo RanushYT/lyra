@@ -1,6 +1,7 @@
 import LyricsOverlay from './components/LyricsOverlay';
 import SettingsWindow from './components/SettingsWindow';
 import FullscreenPlayer from './components/FullscreenPlayer';
+import MusicApp from './components/music/MusicApp';
 
 function App() {
   const params = new URLSearchParams(window.location.search);
@@ -12,6 +13,10 @@ function App() {
 
   if (view === 'fullscreen') {
     return <FullscreenPlayer />;
+  }
+
+  if (view === 'music') {
+    return <MusicApp />;
   }
 
   return <LyricsOverlay />;

@@ -119,17 +119,18 @@
 
   function extractVideoId() {
     try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const fromQuery = urlParams.get('v');
-      if (fromQuery && /^[a-zA-Z0-9_-]{6,}$/.test(fromQuery)) {
-        return fromQuery;
-      }
-
+      // Check player bar watch link first (updates reliably on SPA auto-advance)
       const playerBarLink = document.querySelector('ytmusic-player-bar a[href*="watch?v="]');
       if (playerBarLink) {
         const href = playerBarLink.getAttribute('href') || '';
         const match = href.match(/[?&]v=([a-zA-Z0-9_-]{6,})/);
         if (match) return match[1];
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const fromQuery = urlParams.get('v');
+      if (fromQuery && /^[a-zA-Z0-9_-]{6,}$/.test(fromQuery)) {
+        return fromQuery;
       }
 
       const canonical = document.querySelector('link[rel="canonical"]');
@@ -145,12 +146,18 @@
   }
 
   function findMediaElement() {
-    return (
-      document.querySelector('video.html5-main-video') ||
-      document.querySelector('ytmusic-player video') ||
-      document.querySelector('video') ||
-      document.querySelector('audio')
-    );
+    const candidates = [
+      ...Array.from(document.querySelectorAll('video.html5-main-video')),
+      ...Array.from(document.querySelectorAll('ytmusic-player video')),
+      ...Array.from(document.querySelectorAll('video')),
+      ...Array.from(document.querySelectorAll('audio')),
+    ];
+    // Prefer an actively playing or loaded media element
+    const playing = candidates.find((m) => m.isConnected && !m.paused && m.readyState > 0);
+    if (playing) return playing;
+    const loaded = candidates.find((m) => m.isConnected && (m.duration > 0 || m.readyState > 0));
+    if (loaded) return loaded;
+    return candidates.find((m) => m.isConnected) || null;
   }
 
   function emitPlayback(eventType, force = false) {
@@ -163,7 +170,7 @@
     const duration = Number.isFinite(activeMedia.duration) && activeMedia.duration > 0
       ? activeMedia.duration
       : 0;
-    const currentTime = Number.isFinite(activeMedia.currentTime) && activeMedia.currentTime >= 0
+    let currentTime = Number.isFinite(activeMedia.currentTime) && activeMedia.currentTime >= 0
       ? activeMedia.currentTime
       : 0;
     const paused = Boolean(activeMedia.paused);
@@ -177,6 +184,10 @@
       lastTrackKey = trackKey;
       resolvedType = 'TRACK_CHANGED';
       force = true;
+      // If DOM metadata updated before <video> reset from the previous track's end, clamp to 0
+      if (activeMedia.ended || (duration > 10 && currentTime >= duration - 1.5)) {
+        currentTime = 0;
+      }
     } else if (lastPaused !== null && paused !== lastPaused) {
       resolvedType = paused ? 'PLAYBACK_PAUSED' : 'PLAYBACK_RESUMED';
       force = true;
@@ -215,8 +226,11 @@
     activeMedia.addEventListener('pause', onPause);
     activeMedia.addEventListener('seeked', onSeeked);
     activeMedia.addEventListener('loadedmetadata', onLoadedMetadata);
+    activeMedia.addEventListener('loadeddata', onLoadedData);
+    activeMedia.addEventListener('canplay', onCanPlay);
     activeMedia.addEventListener('durationchange', onDurationChange);
     activeMedia.addEventListener('waiting', onWaiting);
+    activeMedia.addEventListener('ended', onEnded);
     activeMedia.addEventListener('timeupdate', onTimeUpdate);
 
     emitPlayback('TRACK_CHANGED', true);
@@ -229,8 +243,11 @@
     activeMedia.removeEventListener('pause', onPause);
     activeMedia.removeEventListener('seeked', onSeeked);
     activeMedia.removeEventListener('loadedmetadata', onLoadedMetadata);
+    activeMedia.removeEventListener('loadeddata', onLoadedData);
+    activeMedia.removeEventListener('canplay', onCanPlay);
     activeMedia.removeEventListener('durationchange', onDurationChange);
     activeMedia.removeEventListener('waiting', onWaiting);
+    activeMedia.removeEventListener('ended', onEnded);
     activeMedia.removeEventListener('timeupdate', onTimeUpdate);
     activeMedia = null;
   }
@@ -240,11 +257,17 @@
   const onPause = () => emitPlayback('PLAYBACK_PAUSED', true);
   const onSeeked = () => emitPlayback('PLAYBACK_UPDATE', true);
   const onLoadedMetadata = () => emitPlayback('TRACK_CHANGED', true);
+  const onLoadedData = () => emitPlayback('PLAYBACK_UPDATE', true);
+  const onCanPlay = () => emitPlayback('PLAYBACK_UPDATE', true);
   const onDurationChange = () => emitPlayback('PLAYBACK_UPDATE', true);
   const onWaiting = () => emitPlayback('PLAYBACK_UPDATE', true);
+  const onEnded = () => emitPlayback('PLAYBACK_UPDATE', true);
   const onTimeUpdate = () => emitPlayback('PLAYBACK_UPDATE', false);
 
   function ensureMediaAttached() {
+    if (activeMedia && !activeMedia.isConnected) {
+      detachMediaListeners();
+    }
     const media = findMediaElement();
     if (media && media !== activeMedia) {
       attachMediaListeners(media);
@@ -268,13 +291,18 @@
     subtree: true,
   });
 
-  // Periodic heartbeat keeps playback position accurate and service worker alive while playing
+  // Periodic heartbeat keeps playback position accurate and catches SPA track changes
   heartbeatId = setInterval(() => {
     ensureMediaAttached();
-    if (activeMedia && !activeMedia.paused) {
-      emitPlayback('PLAYBACK_UPDATE', true);
+    if (activeMedia) {
+      emitPlayback('PLAYBACK_UPDATE', !activeMedia.paused);
     }
   }, UPDATE_INTERVAL_MS);
+
+  window.addEventListener('yt-navigate-finish', () => {
+    ensureMediaAttached();
+    emitPlayback('TRACK_CHANGED', true);
+  });
 
   function clickFirstSelector(selectors) {
     for (const selector of selectors) {

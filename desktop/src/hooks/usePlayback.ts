@@ -1,6 +1,6 @@
 import { useRef, useCallback, useEffect, useState } from 'react';
 import { mockSong, MOCK_LINE_DURATION } from '../data/mockLyrics';
-import type { LyricsResultEvent } from '../services/lyrics/LyricsProvider';
+import type { LyricsData, LyricsResultEvent } from '../services/lyrics/LyricsProvider';
 
 interface LiveAnchor {
   baseTime: number;
@@ -79,6 +79,9 @@ export function usePlayback(): PlaybackState {
     const unsubPlayback = api.onPlaybackUpdate((payload) => {
       setLivePayload(payload);
       if (payload) {
+        if (payload.type === 'TRACK_CHANGED') {
+          cancelAnimationFrame(liveRafRef.current);
+        }
         liveAnchorRef.current = {
           baseTime: payload.currentTime,
           anchorPerfMs: performance.now(),
@@ -88,6 +91,7 @@ export function usePlayback(): PlaybackState {
         };
         setLiveTime(payload.currentTime);
       } else {
+        cancelAnimationFrame(liveRafRef.current);
         liveAnchorRef.current = null;
         setLiveTime(0);
       }
@@ -233,6 +237,15 @@ export function usePlayback(): PlaybackState {
     window.lyraAPI?.retryLyrics();
   }, []);
 
+  const searchLyrics = useCallback(async (title: string, artist: string): Promise<LyricsData[]> => {
+    if (!window.lyraAPI) return [];
+    return window.lyraAPI.searchLyrics({ title, artist });
+  }, []);
+
+  const selectLyrics = useCallback(async (lyrics: LyricsData): Promise<void> => {
+    await window.lyraAPI?.selectLyrics(lyrics);
+  }, []);
+
   if (isLive && livePayload) {
     return {
       currentTime: liveTime,
@@ -257,6 +270,8 @@ export function usePlayback(): PlaybackState {
       setVolume,
       toggleMute,
       retryLyrics,
+      searchLyrics,
+      selectLyrics,
     };
   }
 
@@ -278,5 +293,7 @@ export function usePlayback(): PlaybackState {
     setVolume,
     toggleMute,
     retryLyrics,
+    searchLyrics,
+    selectLyrics,
   };
 }

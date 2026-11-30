@@ -1,4 +1,4 @@
-import type { LyricsResultEvent } from './services/lyrics/LyricsProvider';
+import type { LyricsData, LyricsResultEvent } from './services/lyrics/LyricsProvider';
 import type { LyraSettings, MonitorInfo } from './types/settings';
 
 declare global {
@@ -37,13 +37,25 @@ declare global {
     onConnectionStatus: (callback: (status: ConnectionStatus) => void) => () => void;
     onLyricsUpdate: (callback: (event: LyricsResultEvent) => void) => () => void;
     retryLyrics: () => Promise<LyricsResultEvent | null>;
+    searchLyrics: (query: { title: string; artist: string }) => Promise<LyricsData[]>;
+    selectLyrics: (lyrics: LyricsData) => Promise<LyricsResultEvent | null>;
     sendPlaybackCommand: (cmd: {
       action: 'TOGGLE_PLAY' | 'NEXT_TRACK' | 'PREV_TRACK' | 'SEEK' | 'SET_VOLUME' | 'TOGGLE_MUTE';
       value?: number;
     }) => Promise<boolean>;
+    syncBuiltinPlayback: (
+      payload: Omit<LivePlaybackPayload, 'type' | 'receivedAt'> | null,
+    ) => Promise<boolean>;
+    onBuiltinCommand: (
+      callback: (cmd: {
+        action: 'TOGGLE_PLAY' | 'NEXT_TRACK' | 'PREV_TRACK' | 'SEEK' | 'SET_VOLUME' | 'TOGGLE_MUTE';
+        value?: number;
+      }) => void,
+    ) => () => void;
     updateSettings: (patch: Partial<LyraSettings>) => Promise<LyraSettings | null>;
     resetSettings: () => Promise<LyraSettings | null>;
     openSettings: () => Promise<void>;
+    openMusicApp: () => Promise<void>;
     toggleFullscreen: (forceState?: boolean) => Promise<boolean>;
     getMonitors: () => Promise<MonitorInfo[]>;
     onSettingsUpdate: (callback: (settings: LyraSettings) => void) => () => void;
@@ -101,8 +113,12 @@ declare global {
     /** Set volume or toggle mute on YouTube Music */
     setVolume: (vol: number) => void;
     toggleMute: () => void;
-    /** Manually retry lyrics retrieval for the current track */
+    /** Manually retry / refresh lyrics retrieval for the current track */
     retryLyrics: () => void;
+    /** Search lyrics manually across providers */
+    searchLyrics: (title: string, artist: string) => Promise<LyricsData[]>;
+    /** Apply manually chosen lyrics */
+    selectLyrics: (lyrics: LyricsData) => Promise<void>;
   }
 }
 

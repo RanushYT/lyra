@@ -4,7 +4,7 @@ import type {
   PlaybackCommand,
   PlaybackPayload,
 } from './wsServer';
-import type { LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
+import type { LyricsData, LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
 import type { LyraSettings, MonitorInfo } from '../src/types/settings';
 
 /**
@@ -58,12 +58,35 @@ contextBridge.exposeInMainWorld('lyraAPI', {
     };
   },
 
-  /** Request a manual retry for the current track's lyrics */
+  /** Request a manual retry / refresh for the current track's lyrics */
   retryLyrics: () => ipcRenderer.invoke('lyra:retry-lyrics'),
+
+  /** Manually search lyrics by title and artist across providers */
+  searchLyrics: (query: { title: string; artist: string }) =>
+    ipcRenderer.invoke('lyra:search-lyrics', query),
+
+  /** Apply manually selected lyrics to the current track */
+  selectLyrics: (lyrics: LyricsData) =>
+    ipcRenderer.invoke('lyra:select-lyrics', lyrics),
 
   /** Send a validated playback control command to YouTube Music */
   sendPlaybackCommand: (cmd: PlaybackCommand) =>
     ipcRenderer.invoke('lyra:playback-command', cmd),
+
+  /** Sync built-in YouTube IFrame playback with LyricsManager and Overlay */
+  syncBuiltinPlayback: (payload: Omit<PlaybackPayload, 'type' | 'receivedAt'> | null) =>
+    ipcRenderer.invoke('lyra:sync-builtin-playback', payload),
+
+  /** Subscribe to playback control commands routed from Overlay/Fullscreen to built-in player */
+  onBuiltinCommand: (callback: (cmd: PlaybackCommand) => void) => {
+    const listener = (_event: IpcRendererEvent, cmd: PlaybackCommand) => {
+      callback(cmd);
+    };
+    ipcRenderer.on('lyra:builtin-command', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:builtin-command', listener);
+    };
+  },
 
   /** Update user customization settings */
   updateSettings: (patch: Partial<LyraSettings>) =>
@@ -74,6 +97,9 @@ contextBridge.exposeInMainWorld('lyraAPI', {
 
   /** Open the dedicated Settings window */
   openSettings: () => ipcRenderer.invoke('lyra:open-settings'),
+
+  /** Open or focus the Lyra Music desktop window */
+  openMusicApp: () => ipcRenderer.invoke('lyra:open-music-app'),
 
   /** Toggle the full-screen player window */
   toggleFullscreen: (forceState?: boolean) =>

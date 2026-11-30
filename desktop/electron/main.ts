@@ -16,7 +16,7 @@ import {
 } from './wsServer';
 import { LyricsCache } from '../src/services/lyrics/lyricsCache';
 import { LyricsManager } from '../src/services/lyrics/LyricsManager';
-import type { LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
+import type { LyricsData, LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
 import { SettingsStore } from './settingsStore';
 import { LyraTrayManager } from './tray';
 import type {
@@ -29,10 +29,13 @@ const isDev = !app.isPackaged;
 const MARGIN = 48;
 
 let mainWindow: BrowserWindow | null = null;
+let musicWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let fullscreenWindow: BrowserWindow | null = null;
 let latestConnectionStatus: ConnectionStatus = 'DISCONNECTED';
 let latestPlayback: PlaybackPayload | null = null;
+let lastChromePlayback: PlaybackPayload | null = null;
+let builtinPlayback: PlaybackPayload | null = null;
 let lyricsManager: LyricsManager | null = null;
 let settingsStore: SettingsStore | null = null;
 let trayManager: LyraTrayManager | null = null;
@@ -103,6 +106,9 @@ function computeOverlayBounds(settings: LyraSettings): {
 function broadcastToWindows(channel: string, data: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, data);
+  }
+  if (musicWindow && !musicWindow.isDestroyed()) {
+    musicWindow.webContents.send(channel, data);
   }
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send(channel, data);
@@ -218,6 +224,13 @@ function applySettingsAndNotify(
 
 const wsServer = new LyraWebSocketServer({
   onStatusChange: (status) => {
+    if (status === 'DISCONNECTED') {
+      lastChromePlayback = null;
+    }
+    // Priority 1: Built-in player always takes precedence over Chrome extension
+    if (builtinPlayback !== null) {
+      return;
+    }
     latestConnectionStatus = status;
     if (status === 'DISCONNECTED') {
       latestPlayback = null;
@@ -226,6 +239,11 @@ const wsServer = new LyraWebSocketServer({
     broadcastToWindows('lyra:connection-status', status);
   },
   onPlaybackEvent: (payload) => {
+    lastChromePlayback = payload;
+    // Priority 1: Do not let Chrome extension override active built-in playback
+    if (builtinPlayback !== null) {
+      return;
+    }
     latestPlayback = payload;
     broadcastToWindows('lyra:playback-update', payload);
     if (!payload) {
@@ -241,7 +259,7 @@ const wsServer = new LyraWebSocketServer({
   },
 });
 
-function loadRendererUrl(win: BrowserWindow, view?: 'settings' | 'fullscreen'): void {
+function loadRendererUrl(win: BrowserWindow, view?: 'settings' | 'fullscreen' | 'music'): void {
   const query = view ? `?view=${view}` : '';
   if (isDev) {
     const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
@@ -361,6 +379,62 @@ function createSettingsWindow(): void {
   });
 }
 
+function createMusicWindow(): void {
+  if (musicWindow && !musicWindow.isDestroyed()) {
+    if (musicWindow.isMinimized()) musicWindow.restore();
+    musicWindow.focus();
+    return;
+  }
+
+  musicWindow = new BrowserWindow({
+    width: 1240,
+    height: 800,
+    minWidth: 780,
+    minHeight: 540,
+    title: 'Lyra Music',
+    backgroundColor: '#09090b',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  musicWindow.once('ready-to-show', () => {
+    musicWindow?.show();
+  });
+
+  loadRendererUrl(musicWindow, 'music');
+
+  musicWindow.on('closed', () => {
+    musicWindow = null;
+    if (builtinPlayback !== null) {
+      builtinPlayback = null;
+      if (wsServer.getStatus() === 'CONNECTED' && lastChromePlayback) {
+        latestConnectionStatus = 'CONNECTED';
+        latestPlayback = lastChromePlayback;
+        broadcastToWindows('lyra:connection-status', 'CONNECTED');
+        broadcastToWindows('lyra:playback-update', lastChromePlayback);
+        void lyricsManager?.handleTrack({
+          videoId: lastChromePlayback.videoId,
+          title: lastChromePlayback.title,
+          artist: lastChromePlayback.artist,
+          duration: lastChromePlayback.duration,
+        });
+      } else {
+        latestConnectionStatus = wsServer.getStatus();
+        latestPlayback = null;
+        lyricsManager?.reset();
+        broadcastToWindows('lyra:connection-status', latestConnectionStatus);
+        broadcastToWindows('lyra:playback-update', null);
+      }
+    }
+  });
+}
+
 function toggleFullscreenPlayer(forceState?: boolean): boolean {
   const shouldOpen =
     typeof forceState === 'boolean'
@@ -451,6 +525,22 @@ ipcMain.handle('lyra:retry-lyrics', async () => {
   return lyricsManager.retryCurrentTrack();
 });
 
+ipcMain.handle(
+  'lyra:search-lyrics',
+  async (_event, query: { title?: string; artist?: string }) => {
+    if (!lyricsManager || !query || typeof query.title !== 'string') return [];
+    const title = query.title.trim().slice(0, 200);
+    const artist = typeof query.artist === 'string' ? query.artist.trim().slice(0, 200) : '';
+    if (!title) return [];
+    return lyricsManager.searchCandidates({ title, artist });
+  },
+);
+
+ipcMain.handle('lyra:select-lyrics', (_event, lyrics: LyricsData) => {
+  if (!lyricsManager || !lyrics || typeof lyrics !== 'object') return null;
+  return lyricsManager.applyManualLyrics(lyrics);
+});
+
 ipcMain.handle('lyra:update-settings', (_event, patch: Partial<LyraSettings>) => {
   if (!settingsStore) return null;
   const prev = settingsStore.get();
@@ -469,6 +559,10 @@ ipcMain.handle('lyra:reset-settings', () => {
 
 ipcMain.handle('lyra:open-settings', () => {
   createSettingsWindow();
+});
+
+ipcMain.handle('lyra:open-music-app', () => {
+  createMusicWindow();
 });
 
 ipcMain.handle('lyra:toggle-fullscreen', (_event, forceState?: boolean) => {
@@ -495,8 +589,77 @@ ipcMain.handle('lyra:playback-command', (_event, cmd: PlaybackCommand) => {
   if (cmd.value !== undefined && (typeof cmd.value !== 'number' || !Number.isFinite(cmd.value))) {
     return false;
   }
+  // Route commands exclusively to the active priority source
+  if (builtinPlayback !== null && musicWindow && !musicWindow.isDestroyed()) {
+    musicWindow.webContents.send('lyra:builtin-command', cmd);
+    return true;
+  }
   return wsServer.sendCommand(cmd);
 });
+
+ipcMain.handle(
+  'lyra:sync-builtin-playback',
+  (_event, payload: Omit<PlaybackPayload, 'type' | 'receivedAt'> | null) => {
+    if (!payload) {
+      builtinPlayback = null;
+      // Fallback to Chrome extension if it is connected with active playback
+      if (wsServer.getStatus() === 'CONNECTED' && lastChromePlayback) {
+        latestConnectionStatus = 'CONNECTED';
+        latestPlayback = lastChromePlayback;
+        broadcastToWindows('lyra:connection-status', 'CONNECTED');
+        broadcastToWindows('lyra:playback-update', lastChromePlayback);
+        void lyricsManager?.handleTrack({
+          videoId: lastChromePlayback.videoId,
+          title: lastChromePlayback.title,
+          artist: lastChromePlayback.artist,
+          duration: lastChromePlayback.duration,
+        });
+      } else {
+        latestConnectionStatus = wsServer.getStatus();
+        latestPlayback = null;
+        lyricsManager?.reset();
+        broadcastToWindows('lyra:connection-status', latestConnectionStatus);
+        broadcastToWindows('lyra:playback-update', null);
+      }
+      return true;
+    }
+
+    if (typeof payload.title !== 'string' || !payload.title.trim()) {
+      return false;
+    }
+
+    const fullPayload: PlaybackPayload = {
+      type: 'PLAYBACK_UPDATE',
+      videoId: typeof payload.videoId === 'string' ? payload.videoId : undefined,
+      title: payload.title.trim().slice(0, 300),
+      artist: typeof payload.artist === 'string' ? payload.artist.trim().slice(0, 300) : 'YouTube',
+      artwork: typeof payload.artwork === 'string' ? payload.artwork : undefined,
+      currentTime: Number.isFinite(payload.currentTime) && payload.currentTime >= 0 ? payload.currentTime : 0,
+      duration: Number.isFinite(payload.duration) && payload.duration >= 0 ? payload.duration : 0,
+      paused: Boolean(payload.paused),
+      buffering: Boolean(payload.buffering),
+      volume: typeof payload.volume === 'number' ? payload.volume : 1,
+      muted: Boolean(payload.muted),
+      receivedAt: Date.now(),
+    };
+
+    // Priority 1: Built-in playback always overrides Chrome extension
+    builtinPlayback = fullPayload;
+    latestConnectionStatus = 'CONNECTED';
+    latestPlayback = fullPayload;
+    broadcastToWindows('lyra:connection-status', 'CONNECTED');
+    broadcastToWindows('lyra:playback-update', fullPayload);
+
+    void lyricsManager?.handleTrack({
+      videoId: fullPayload.videoId,
+      title: fullPayload.title,
+      artist: fullPayload.artist,
+      duration: fullPayload.duration,
+    });
+
+    return true;
+  },
+);
 
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
@@ -536,6 +699,7 @@ app.whenReady().then(() => {
       applySettingsAndNotify(prev, next);
     },
     onOpenSettings: () => createSettingsWindow(),
+    onOpenMusicApp: () => createMusicWindow(),
     onToggleFullscreen: () => {
       toggleFullscreenPlayer();
     },
@@ -548,7 +712,7 @@ app.whenReady().then(() => {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:;",
+            "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; connect-src 'self' https://www.googleapis.com https://www.youtube.com https://api.liriqo-alfarrizi.my.id https://lrclib.net; frame-src https://www.youtube.com https://www.youtube-nocookie.com;",
           ],
         },
       });
@@ -556,6 +720,7 @@ app.whenReady().then(() => {
   }
 
   wsServer.start();
+  createMusicWindow();
   createOverlayWindow();
 
   const initialSettings = settingsStore.get();

@@ -472,6 +472,20 @@ const SettingsWindow: React.FC = () => {
               />
             </div>
 
+            <h2>YouTube Data API v3 (Optional)</h2>
+            <p className="settings-desc">
+              Add your YouTube Data API v3 key to enable full keyword search inside Lyra Music.
+            </p>
+            <div className="settings-field">
+              <label>YouTube API Key</label>
+              <input
+                type="text"
+                placeholder="AIza..."
+                value={settings.youtubeApiKey || ''}
+                onChange={(e) => updateSettings({ youtubeApiKey: e.target.value.trim() })}
+              />
+            </div>
+
             <h2>System Integration</h2>
             <label className="settings-toggle">
               <input

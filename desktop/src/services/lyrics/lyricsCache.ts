@@ -45,10 +45,14 @@ export class LyricsCache {
     if (query.videoId) {
       const byVid = this.byVideoId.get(query.videoId);
       if (byVid) {
-        if (now - byVid.retrievedAt <= this.ttlMs) {
+        const sameTitle =
+          normalizeMetadataText(byVid.title) === normalizeMetadataText(query.title);
+        if (sameTitle && now - byVid.retrievedAt <= this.ttlMs) {
           return byVid;
         }
-        this.deleteEntry(byVid);
+        if (now - byVid.retrievedAt > this.ttlMs) {
+          this.deleteEntry(byVid);
+        }
       }
     }
 
