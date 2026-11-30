@@ -382,6 +382,7 @@ function createSettingsWindow(): void {
 function createMusicWindow(): void {
   if (musicWindow && !musicWindow.isDestroyed()) {
     if (musicWindow.isMinimized()) musicWindow.restore();
+    musicWindow.show();
     musicWindow.focus();
     return;
   }

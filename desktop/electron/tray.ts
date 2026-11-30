@@ -91,9 +91,12 @@ export class LyraTrayManager {
     if (this.tray) return;
     const icon = nativeImage.createFromBuffer(createTrayIconBuffer(16));
     this.tray = new Tray(icon);
-    this.tray.setToolTip('Lyra — Desktop Lyrics Overlay');
+    this.tray.setToolTip('Lyra — Open Music Player');
     this.tray.on('click', () => {
-      this.actions.onToggleVisibility();
+      this.actions.onOpenMusicApp();
+    });
+    this.tray.on('double-click', () => {
+      this.actions.onOpenMusicApp();
     });
     this.updateMenu(settings);
   }
