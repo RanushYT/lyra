@@ -20,12 +20,30 @@ import {
   RotateCw,
   Search,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import Word from './Word';
 import LyricsSearchModal from './LyricsSearchModal';
 import { usePlayback } from '../hooks/usePlayback';
 import { useSettings } from '../hooks/useSettings';
 import { mockWords, MOCK_LINE_DURATION } from '../data/mockLyrics';
 import type { LyricLine, LyricWord } from '../services/lyrics/LyricsProvider';
+
+type FullscreenLyricMode = 'standard' | 'kinetic' | 'focus' | 'poster';
+const MODE_STORAGE_KEY = 'lyra:fullscreen:lyric_mode:v1';
+
+const KINETIC_SLOTS: Array<{
+  offset: number;
+  style: Pick<React.CSSProperties, 'top' | 'bottom' | 'left' | 'right'>;
+  rotate: number;
+  showTime?: boolean;
+  showDot?: 'left' | 'right';
+}> = [
+  { offset: -2, style: { top: '14%', left: '8%' }, rotate: -1.5, showTime: true },
+  { offset: -1, style: { top: '18%', right: '9%' }, rotate: 1.2 },
+  { offset: 1, style: { top: '48%', right: '6%' }, rotate: -0.8, showDot: 'left' },
+  { offset: 2, style: { bottom: '18%', left: '9%' }, rotate: 1.1 },
+  { offset: 3, style: { bottom: '16%', right: '11%' }, rotate: -1.4, showDot: 'right' },
+];
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -79,7 +97,32 @@ const FullscreenPlayer: React.FC = () => {
   const [dragProgress, setDragProgress] = useState(0);
   const [showTopBar, setShowTopBar] = useState(false);
   const [showBottomBar, setShowBottomBar] = useState(false);
+  const [lyricMode, setLyricMode] = useState<FullscreenLyricMode>(() => {
+    try {
+      const saved = localStorage.getItem(MODE_STORAGE_KEY);
+      if (
+        saved === 'standard' ||
+        saved === 'kinetic' ||
+        saved === 'focus' ||
+        saved === 'poster'
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'standard';
+  });
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+
+  const selectLyricMode = (mode: FullscreenLyricMode) => {
+    setLyricMode(mode);
+    try {
+      localStorage.setItem(MODE_STORAGE_KEY, mode);
+    } catch {
+      // Ignore
+    }
+  };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const y = e.clientY;
@@ -399,9 +442,29 @@ const FullscreenPlayer: React.FC = () => {
           </div>
         </div>
 
-        <div className="fs-sync-badge">
-          <span className="fs-sync-dot" style={{ backgroundColor: accent }} />
-          <span>LYRICS SYNC MODE</span>
+        <div className="fs-mode-switcher" role="tablist" aria-label="Full-screen lyric display mode">
+          {(
+            [
+              { id: 'standard', label: 'Standard' },
+              { id: 'kinetic', label: 'Kinetic Pop' },
+              { id: 'focus', label: 'Focus Word' },
+              { id: 'poster', label: 'Kinetic Poster' },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={lyricMode === m.id}
+              className={`fs-mode-btn ${lyricMode === m.id ? 'is-active' : ''}`}
+              onClick={() => selectLyricMode(m.id)}
+            >
+              {lyricMode === m.id && (
+                <span className="fs-mode-dot" style={{ backgroundColor: accent }} />
+              )}
+              <span>{m.label}</span>
+            </button>
+          ))}
         </div>
 
         <div className="fs-topbar-right">
@@ -440,46 +503,353 @@ const FullscreenPlayer: React.FC = () => {
         </div>
       </header>
 
-      {/* ── Main Split Content ─────────────────────────────── */}
-      <div className="fs-body">
-        <aside className="fs-left-pane">
-          <div className="fs-album-card">
-            {song.artwork ? (
-              <img src={song.artwork} alt={song.title} className="fs-album-img" />
-            ) : (
-              <div className="fs-album-fallback">
-                <div className="fs-vinyl-ring">
-                  <div className="fs-vinyl-core">
-                    <Music2 size={32} style={{ color: '#FFFFFF' }} />
+      {/* ── Main Content (Standard Split / Kinetic Pop / Focus Word) ── */}
+      {lyricMode === 'standard' ? (
+        <div className="fs-body">
+          <aside className="fs-left-pane">
+            <div className="fs-album-card">
+              {song.artwork ? (
+                <img src={song.artwork} alt={song.title} className="fs-album-img" />
+              ) : (
+                <div className="fs-album-fallback">
+                  <div className="fs-vinyl-ring">
+                    <div className="fs-vinyl-core">
+                      <Music2 size={32} style={{ color: '#FFFFFF' }} />
+                    </div>
                   </div>
+                  <span className="fs-album-sub">LYRA AUDIO</span>
                 </div>
-                <span className="fs-album-sub">LYRA AUDIO</span>
-              </div>
-            )}
-          </div>
-
-          <div className="fs-track-details">
-            <h1 className="fs-title" title={song.title}>
-              {song.title}
-            </h1>
-            <p className="fs-artist" title={song.artist}>
-              {song.artist}
-            </p>
-            <div className="fs-meta-tags">
-              <span className="fs-meta-tag">
-                {isLive && lyricsState.lyrics
-                  ? `${lyricsState.lyrics.syncLevel.toUpperCase()} SYNC`
-                  : 'WORD SYNC'}
-              </span>
-              {isLive && lyricsState.lyrics?.attribution && (
-                <span className="fs-meta-tag">{lyricsState.lyrics.attribution}</span>
               )}
             </div>
-          </div>
-        </aside>
 
-        <main className="fs-right-pane">{renderLyricsStream()}</main>
-      </div>
+            <div className="fs-track-details">
+              <h1 className="fs-title" title={song.title}>
+                {song.title}
+              </h1>
+              <p className="fs-artist" title={song.artist}>
+                {song.artist}
+              </p>
+              <div className="fs-meta-tags">
+                <span className="fs-meta-tag">
+                  {isLive && lyricsState.lyrics
+                    ? `${lyricsState.lyrics.syncLevel.toUpperCase()} SYNC`
+                    : 'WORD SYNC'}
+                </span>
+                {isLive && lyricsState.lyrics?.attribution && (
+                  <span className="fs-meta-tag">{lyricsState.lyrics.attribution}</span>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          <main className="fs-right-pane">{renderLyricsStream()}</main>
+        </div>
+      ) : lyricMode === 'kinetic' ? (
+        <main className="fs-kinetic-stage">
+          {isLive && lyricsState.state === 'found' && currentLiveLine ? (
+            <>
+              {/* Subtle faint ambient echo phrases */}
+              {liveLines[activeLineIndex - 3] && (
+                <div className="fs-kinetic-echo fs-kinetic-echo--top">
+                  {liveLines[activeLineIndex - 3].text}
+                </div>
+              )}
+              {liveLines[activeLineIndex + 4] && (
+                <div className="fs-kinetic-echo fs-kinetic-echo--bottom">
+                  {liveLines[activeLineIndex + 4].text}
+                </div>
+              )}
+
+              {/* Floating surrounding lyric bubbles */}
+              <AnimatePresence mode="popLayout">
+                {KINETIC_SLOTS.map((slot, sIdx) => {
+                  const idx = activeLineIndex + slot.offset;
+                  const line = idx >= 0 && idx < liveLines.length ? liveLines[idx] : null;
+                  if (!line || !line.text.trim()) return null;
+                  const shift = ((activeLineIndex + sIdx) % 3) * 6 - 6;
+                  return (
+                    <motion.button
+                      key={`kin-${line.id}-${slot.offset}`}
+                      type="button"
+                      className="fs-kinetic-bubble"
+                      style={slot.style}
+                      initial={{ opacity: 0, scale: 0.9, y: 10, rotate: slot.rotate }}
+                      animate={{ opacity: 1, scale: 1, y: shift, rotate: slot.rotate }}
+                      exit={{ opacity: 0, scale: 0.92, y: -8, rotate: slot.rotate }}
+                      transition={{ duration: 0.32, ease: 'easeOut' }}
+                      onClick={() => {
+                        if (liveSyncLevel !== 'plain' && line.start > 0) {
+                          seekTo(line.start / 1000);
+                        }
+                      }}
+                    >
+                      {slot.showTime && line.start > 0 && (
+                        <span className="fs-kinetic-time" style={{ color: accent }}>
+                          {formatTime(line.start / 1000)}
+                        </span>
+                      )}
+                      {slot.showDot === 'left' && (
+                        <span className="fs-kinetic-dot" style={{ backgroundColor: accent }} />
+                      )}
+                      <span>{line.text}</span>
+                      {slot.showDot === 'right' && (
+                        <span className="fs-kinetic-dot" style={{ backgroundColor: accent }} />
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </AnimatePresence>
+
+              {/* Center Active Phrase */}
+              <div className="fs-kinetic-center">
+                <div className="fs-kinetic-active-pill">
+                  <span className="fs-kinetic-dot" style={{ backgroundColor: accent }} />
+                  <span>ACTIVE PHRASE · {formatTime(currentTime)}</span>
+                </div>
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={currentLiveLine.id}
+                    className="fs-kinetic-hero-line"
+                    initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -12, scale: 0.98 }}
+                    transition={{ duration: 0.24, ease: 'easeOut' }}
+                  >
+                    {currentLiveLine.words &&
+                    currentLiveLine.words.length > 0 &&
+                    (liveSyncLevel === 'word' || liveSyncLevel === 'syllable') ? (
+                      <div className="lyra-words-row" style={{ justifyContent: 'center' }}>
+                        {currentLiveLine.words.map((w, wIdx) => (
+                          <Word
+                            key={`${currentLiveLine.id}-k-${wIdx}`}
+                            text={w.text}
+                            isActive={wIdx === activeWordIndex}
+                            isPast={wIdx < activeWordIndex}
+                            animationStyle={settings.animationStyle}
+                            activeColor={activeWordColor}
+                            inactiveColor={baseInkColor}
+                            accentColor={accent}
+                            textGlow={settings.textGlow}
+                            fontWeight={800}
+                            isPaused={isPaused}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <span style={{ color: baseInkColor }}>{currentLiveLine.text}</span>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+                <p className="fs-kinetic-sub">
+                  {song.artist} — {song.title}
+                </p>
+              </div>
+            </>
+          ) : (
+            <div className="fs-kinetic-center">{renderLyricsStream()}</div>
+          )}
+        </main>
+      ) : lyricMode === 'focus' ? (
+        <main className="fs-focus-stage">
+          {isLive && lyricsState.state === 'found' && currentLiveLine ? (
+            <div className="fs-focus-inner">
+              <div className="fs-focus-whisper">
+                {activeLineIndex > 0 ? liveLines[activeLineIndex - 1]?.text : '\u00A0'}
+              </div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`focus-${currentLiveLine.id}`}
+                  className="fs-focus-hero"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                >
+                  {currentLiveLine.words &&
+                  currentLiveLine.words.length > 0 &&
+                  (liveSyncLevel === 'word' || liveSyncLevel === 'syllable') ? (
+                    <div className="lyra-words-row" style={{ justifyContent: 'center' }}>
+                      {currentLiveLine.words.map((w, wIdx) => (
+                        <Word
+                          key={`${currentLiveLine.id}-f-${wIdx}`}
+                          text={w.text}
+                          isActive={wIdx === activeWordIndex}
+                          isPast={wIdx < activeWordIndex}
+                          animationStyle={settings.animationStyle}
+                          activeColor={activeWordColor}
+                          inactiveColor={baseInkColor}
+                          accentColor={accent}
+                          textGlow={settings.textGlow}
+                          fontWeight={800}
+                          isPaused={isPaused}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <span style={{ color: activeWordColor }}>{currentLiveLine.text}</span>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+              <div className="fs-focus-next">
+                {activeLineIndex + 1 < liveLines.length
+                  ? liveLines[activeLineIndex + 1]?.text
+                  : '\u00A0'}
+              </div>
+              <div className="fs-focus-track-pill">
+                <span>{song.title}</span>
+                <span>·</span>
+                <span>{song.artist}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="fs-focus-inner">{renderLyricsStream()}</div>
+          )}
+        </main>
+      ) : (
+        <main className="fs-poster-stage">
+          {isLive && lyricsState.state === 'found' && currentLiveLine ? (
+            (() => {
+              const upcoming = [1, 2, 3, 4, 5]
+                .map((off) => liveLines[activeLineIndex + off])
+                .filter((l): l is LyricLine => Boolean(l && l.text.trim()));
+              const rawTokens = currentLiveLine.text.trim().split(/\s+/).filter(Boolean);
+              const word1 = rawTokens[0] ?? currentLiveLine.text;
+              const word2 = rawTokens[1] ?? '';
+              const restTokens = rawTokens.slice(2);
+
+              return (
+                <div className="fs-poster-grid">
+                  {/* Left Cover Art Column */}
+                  <div className="fs-poster-col fs-poster-col--left">
+                    <div className="fs-album-card" style={{ maxWidth: 270 }}>
+                      {song.artwork ? (
+                        <img src={song.artwork} alt={song.title} className="fs-album-img" />
+                      ) : (
+                        <div className="fs-album-fallback">
+                          <div className="fs-vinyl-ring">
+                            <div className="fs-vinyl-core">
+                              <Music2 size={32} style={{ color: '#FFFFFF' }} />
+                            </div>
+                          </div>
+                          <span className="fs-album-sub">LYRA AUDIO</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="fs-track-details">
+                      <h2 className="fs-title" style={{ fontSize: 22 }} title={song.title}>
+                        {song.title}
+                      </h2>
+                      <p className="fs-artist" title={song.artist}>
+                        {song.artist}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Center Kinetic Typography Poster */}
+                  <div className="fs-poster-center">
+                    <div className="fs-kinetic-active-pill">
+                      <span className="fs-kinetic-dot" style={{ backgroundColor: accent }} />
+                      <span>LIVE LYRIC IMPACT · {formatTime(currentTime)}</span>
+                    </div>
+
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={`poster-${currentLiveLine.id}`}
+                        className="fs-poster-typo"
+                        initial={{ opacity: 0, y: 90, scale: 0.88 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -48, scale: 0.92 }}
+                        transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+                      >
+                        <motion.div
+                          className="fs-poster-word-primary"
+                          style={{ color: accent }}
+                          initial={{ opacity: 0, y: 80, scale: 0.85, rotate: -3 }}
+                          animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+                          transition={{ type: 'spring', stiffness: 340, damping: 22 }}
+                        >
+                          {word1.toUpperCase()}
+                        </motion.div>
+                        {word2 && (
+                          <motion.div
+                            className="fs-poster-word-outline"
+                            initial={{ opacity: 0, y: 95, scale: 0.85, rotate: 2 }}
+                            animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+                            transition={{ type: 'spring', stiffness: 320, damping: 22, delay: 0.04 }}
+                          >
+                            {word2.toUpperCase()}
+                          </motion.div>
+                        )}
+                        {restTokens.length > 0 && (
+                          <div className="fs-poster-stickers">
+                            {restTokens.map((tok, rIdx) => {
+                              const isHighlighted =
+                                rIdx % 2 === 1 || activeWordIndex === rIdx + 2;
+                              const isLast = rIdx === restTokens.length - 1;
+                              const tilt = rIdx % 2 === 0 ? -2.5 : 2;
+                              return (
+                                <motion.span
+                                  key={`st-${rIdx}`}
+                                  className={`fs-poster-sticker ${
+                                    isLast
+                                      ? 'is-pill'
+                                      : isHighlighted
+                                        ? 'is-coral'
+                                        : 'is-white'
+                                  }`}
+                                  initial={{ opacity: 0, y: 110, scale: 0.78, rotate: tilt * 2 }}
+                                  animate={{ opacity: 1, y: 0, scale: 1, rotate: tilt }}
+                                  transition={{
+                                    type: 'spring',
+                                    stiffness: 310,
+                                    damping: 20,
+                                    delay: 0.07 + rIdx * 0.035,
+                                  }}
+                                >
+                                  {tok.toUpperCase()}
+                                </motion.span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
+
+                    <p className="fs-poster-hint">
+                      Click any upcoming stanza to seek · Press Space to pause
+                    </p>
+                  </div>
+
+                  {/* Right Calm Upcoming Lyrics Column */}
+                  <div className="fs-poster-col fs-poster-col--right">
+                    <div className="fs-poster-calm-upcoming" aria-label="Upcoming lyrics">
+                      <span className="fs-poster-calm-label">UP NEXT</span>
+                      <div className="fs-poster-calm-list">
+                        {upcoming.map((uLine, uIdx) => (
+                          <button
+                            key={`up-${uLine.id}`}
+                            type="button"
+                            className={`fs-poster-calm-line fs-poster-calm-line--${uIdx}`}
+                            onClick={() => {
+                              if (liveSyncLevel !== 'plain' && uLine.start > 0) {
+                                seekTo(uLine.start / 1000);
+                              }
+                            }}
+                          >
+                            {uLine.text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
+          ) : (
+            <div className="fs-focus-inner">{renderLyricsStream()}</div>
+          )}
+        </main>
+      )}
 
       {/* ── Bottom Full-Width Player Bar (auto-appears near bottom) ── */}
       <footer

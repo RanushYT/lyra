@@ -1756,3 +1756,701 @@ body {
 ::-webkit-scrollbar {
   display: none;
 }
+
+/* ── Full-Screen Lyric Display Mode Switcher ───────────────── */
+
+.fs-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.05);
+  border: 1px solid rgba(17, 24, 39, 0.08);
+}
+
+.fs-shell--dark .fs-mode-switcher {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.fs-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fs-shell--dark .fs-mode-btn {
+  color: #a1a1aa;
+}
+
+.fs-mode-btn.is-active {
+  background: #ffffff;
+  color: #f44c26;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.fs-shell--dark .fs-mode-btn.is-active {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.fs-mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+/* ── Kinetic Pop (Lyric Cloud) Stage ───────────────────────── */
+
+.fs-kinetic-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 40px 48px;
+}
+
+.fs-kinetic-center {
+  position: relative;
+  z-index: 3;
+  max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+
+.fs-kinetic-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(17, 24, 39, 0.08);
+  color: #111827;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.fs-shell--dark .fs-kinetic-active-pill {
+  background: rgba(39, 39, 42, 0.88);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f4f4f5;
+}
+
+.fs-kinetic-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.fs-kinetic-hero-line {
+  font-size: clamp(36px, 4.5vw, 60px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.fs-kinetic-sub {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.fs-shell--dark .fs-kinetic-sub {
+  color: #a1a1aa;
+}
+
+.fs-kinetic-bubble {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(17, 24, 39, 0.07);
+  background: rgba(255, 255, 255, 0.9);
+  color: #1f2937;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.fs-kinetic-bubble:hover {
+  border-color: rgba(244, 76, 38, 0.4);
+  box-shadow: 0 12px 28px rgba(244, 76, 38, 0.12);
+}
+
+.fs-shell--dark .fs-kinetic-bubble {
+  background: rgba(28, 28, 32, 0.85);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #e4e4e7;
+}
+
+.fs-kinetic-time {
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-kinetic-echo {
+  position: absolute;
+  z-index: 1;
+  font-size: clamp(28px, 3vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: rgba(17, 24, 39, 0.05);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.fs-shell--dark .fs-kinetic-echo {
+  color: rgba(255, 255, 255, 0.05);
+}
+
+.fs-kinetic-echo--top {
+  top: 7%;
+  left: 30%;
+  transform: rotate(-3deg);
+}
+
+.fs-kinetic-echo--bottom {
+  bottom: 10%;
+  left: 38%;
+  transform: rotate(2deg);
+}
+
+/* ── Focus Word Stage ──────────────────────────────────────── */
+
+.fs-focus-stage {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 56px;
+}
+
+.fs-focus-inner {
+  max-width: 920px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 20px;
+}
+
+.fs-focus-whisper {
+  font-size: clamp(18px, 1.8vw, 24px);
+  font-weight: 600;
+  color: #6b7280;
+  opacity: 0.4;
+}
+
+.fs-focus-hero {
+  font-size: clamp(40px, 5vw, 66px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.fs-focus-next {
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 600;
+  color: #6b7280;
+  opacity: 0.55;
+}
+
+.fs-focus-track-pill {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.05);
+  color: #6b7280;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.fs-shell--dark .fs-focus-track-pill {
+  background: rgba(255, 255, 255, 0.08);
+  color: #a1a1aa;
+}
+
+/* ── Kinetic Poster Stage (Dynamic Kinetic Mode) ───────────── */
+
+.fs-poster-stage {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 36px;
+  overflow: hidden;
+}
+
+.fs-poster-grid {
+  width: 100%;
+  max-width: 1320px;
+  display: grid;
+  grid-template-columns: 270px 1fr 270px;
+  align-items: center;
+  gap: 28px;
+}
+
+.fs-poster-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.fs-poster-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(17, 24, 39, 0.08);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fs-shell--dark .fs-poster-card {
+  background: rgba(24, 24, 27, 0.88);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.fs-poster-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fs-poster-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: #9ca3af;
+}
+
+.fs-poster-accent-note {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.fs-poster-quote {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.35;
+}
+
+.fs-shell--dark .fs-poster-quote {
+  color: #f4f4f5;
+}
+
+.fs-poster-underline {
+  height: 2.5px;
+  width: 100%;
+  border-radius: 999px;
+}
+
+.fs-poster-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(255, 228, 220, 0.85);
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  transform: rotate(-1deg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fs-shell--dark .fs-poster-ribbon {
+  background: rgba(244, 76, 38, 0.18);
+  color: #fca5a5;
+}
+
+.fs-poster-ribbon-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.fs-poster-sparks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fs-poster-spark-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.fs-poster-spark-chip.is-tone-0 {
+  background: #f3f4f6;
+  color: #111827;
+}
+
+.fs-poster-spark-chip.is-tone-1 {
+  background: #ffe4dc;
+  color: #c2410c;
+}
+
+.fs-poster-spark-chip.is-tone-2 {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.fs-poster-dark-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: none;
+  background: #111827;
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 12px 24px rgba(17, 24, 39, 0.22);
+}
+
+.fs-poster-dark-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fs-poster-dark-meta strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fs-poster-eq-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.fs-poster-eq-badge span {
+  width: 2.5px;
+  height: 10px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.fs-poster-eq-badge span:nth-child(2) {
+  height: 15px;
+}
+
+/* Center Kinetic Typography */
+
+.fs-poster-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.fs-poster-typo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.fs-poster-word-primary {
+  font-size: clamp(54px, 6.2vw, 88px);
+  font-weight: 900;
+  line-height: 0.94;
+  letter-spacing: -0.04em;
+}
+
+.fs-poster-word-outline {
+  font-size: clamp(46px, 5.2vw, 74px);
+  font-weight: 900;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  color: transparent;
+  -webkit-text-stroke: 2px #111827;
+}
+
+.fs-shell--dark .fs-poster-word-outline {
+  -webkit-text-stroke: 2px #f4f4f5;
+}
+
+.fs-poster-stickers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.fs-poster-sticker {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 20px;
+  border-radius: 14px;
+  font-size: clamp(24px, 2.8vw, 38px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.1);
+}
+
+.fs-poster-sticker.is-white {
+  background: #ffffff;
+  color: #111827;
+}
+
+.fs-poster-sticker.is-coral {
+  background: #ffe2d9;
+  color: #e13c20;
+}
+
+.fs-poster-sticker.is-pill {
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+}
+
+.fs-poster-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+/* Right Stanza & Resonance Column */
+
+.fs-poster-live-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #0d9488;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.fs-poster-stanza-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fs-poster-stanza-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: none;
+  background: rgba(17, 24, 39, 0.03);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fs-shell--dark .fs-poster-stanza-item {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.fs-poster-stanza-time {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.fs-poster-stanza-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fs-shell--dark .fs-poster-stanza-text {
+  color: #e4e4e7;
+}
+
+.fs-poster-track-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.fs-poster-track-art {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #e13c20;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fs-poster-track-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fs-poster-track-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fs-poster-track-info strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fs-shell--dark .fs-poster-track-info strong {
+  color: #f4f4f5;
+}
+
+.fs-poster-track-info span {
+  font-size: 11.5px;
+  color: #6b7280;
+}
+
+.fs-poster-track-tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.fs-poster-wave {
+  width: 100%;
+  height: 44px;
+}
+
+/* Calm Upcoming Lyrics (Right Column of Kinetic Poster) */
+
+.fs-poster-calm-upcoming {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 4px;
+}
+
+.fs-poster-calm-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(17, 24, 39, 0.35);
+}
+
+.fs-shell--dark .fs-poster-calm-label {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.fs-poster-calm-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.fs-poster-calm-line {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.45;
+  color: #181a1c;
+  cursor: pointer;
+  transition: opacity 0.25s ease, transform 0.2s ease;
+}
+
+.fs-shell--dark .fs-poster-calm-line {
+  color: #f4f4f5;
+}
+
+.fs-poster-calm-line--0 { opacity: 0.68; }
+.fs-poster-calm-line--1 { opacity: 0.48; }
+.fs-poster-calm-line--2 { opacity: 0.34; }
+.fs-poster-calm-line--3 { opacity: 0.22; }
+.fs-poster-calm-line--4 { opacity: 0.12; }
+
+.fs-poster-calm-line:hover {
+  opacity: 0.95;
+  transform: translateX(3px);
+}
