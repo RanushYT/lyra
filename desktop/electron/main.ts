@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  desktopCapturer,
   screen,
   ipcMain,
   session,
@@ -1371,6 +1372,35 @@ app.whenReady().then(() => {
       });
     });
   }
+
+  session.defaultSession.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      const origin = (request as { securityOrigin?: string }).securityOrigin ?? '';
+      const isTrustedAppOrigin =
+        origin.startsWith('http://localhost') ||
+        origin.startsWith('http://127.0.0.1') ||
+        origin.startsWith('file://');
+
+      if (!isTrustedAppOrigin) {
+        callback({});
+        return;
+      }
+
+      desktopCapturer
+        .getSources({ types: ['screen'] })
+        .then((sources) => {
+          if (sources.length > 0) {
+            callback({ video: sources[0], audio: 'loopback' });
+          } else {
+            callback({});
+          }
+        })
+        .catch(() => {
+          callback({});
+        });
+    },
+    { useSystemPicker: false },
+  );
 
   wsServer.start();
   createMusicWindow();

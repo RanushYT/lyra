@@ -9,7 +9,6 @@ interface TopNavigationProps {
   activeSourceId: PlaybackSourceId;
   sourceConnected: boolean;
   overlayVisible: boolean;
-  onSelectPage: (page: MusicPageId) => void;
   onSelectSource: (source: PlaybackSourceId) => void;
   onSearchFocus: () => void;
   onSearchChange: (value: string) => void;
@@ -18,20 +17,12 @@ interface TopNavigationProps {
   onOpenSettings: () => void;
 }
 
-const TOP_TABS: Array<{ id: MusicPageId; label: string }> = [
-  { id: 'home', label: 'Home' },
-  { id: 'explore', label: 'Explore' },
-  { id: 'library', label: 'Library' },
-  { id: 'playlists', label: 'Playlists' },
-];
-
 const TopNavigation: React.FC<TopNavigationProps> = ({
   activePage,
   searchQuery,
   activeSourceId,
   sourceConnected,
   overlayVisible,
-  onSelectPage,
   onSelectSource,
   onSearchFocus,
   onSearchChange,
@@ -56,19 +47,6 @@ const TopNavigation: React.FC<TopNavigationProps> = ({
             aria-label="Search music catalog"
           />
         </div>
-
-        <nav className="ym-top-tabs" aria-label="Quick sections">
-          {TOP_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`ym-top-tab ${activePage === tab.id ? 'is-active' : ''}`}
-              onClick={() => onSelectPage(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
       </div>
 
       <div className="ym-topbar-right">
@@ -83,9 +61,9 @@ const TopNavigation: React.FC<TopNavigationProps> = ({
             aria-label="Active playback source"
           >
             <option value="chrome_extension">
-              Chrome Extension {sourceConnected && activeSourceId === 'chrome_extension' ? '(Live)' : ''}
+              Extension {sourceConnected && activeSourceId === 'chrome_extension' ? '(Live)' : ''}
             </option>
-            <option value="youtube_iframe">Built-in YouTube IFrame</option>
+            <option value="youtube_iframe">YouTube</option>
           </select>
         </div>
 

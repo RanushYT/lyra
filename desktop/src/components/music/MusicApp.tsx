@@ -272,7 +272,6 @@ const MusicApp: React.FC = () => {
             activeSourceId={activeSourceId}
             sourceConnected={snapshot.connected}
             overlayVisible={settings.visible}
-            onSelectPage={setActivePage}
             onSelectSource={setActiveSource}
             onSearchFocus={() => setActivePage('search')}
             onSearchChange={setSearchQuery}
@@ -287,20 +286,13 @@ const MusicApp: React.FC = () => {
                 activeSourceId={activeSourceId}
                 snapshot={snapshot}
                 previewTrack={previewTrack}
-                isLiked={isCurrentLiked}
+                lyricsOffsetMs={settings.lyricsOffsetMs}
                 recentPlays={recentPlays}
                 savedPlaylists={savedPlaylists}
                 onSelectTrack={handlePlayTrack}
                 onPlayPlaylist={handlePlayPlaylist}
                 onNavigate={setActivePage}
-                onToggleLike={handleToggleLike}
                 onTogglePlay={togglePlayPause}
-                onPrev={previous}
-                onNext={next}
-                onSeek={seekTo}
-                onVolumeChange={setVolume}
-                onToggleMute={toggleMute}
-                onToggleQueue={() => setQueueOpen((q) => !q)}
                 onOpenFullscreen={() => void window.lyraAPI?.toggleFullscreen(true)}
               />
             )}
