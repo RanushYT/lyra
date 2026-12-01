@@ -69,6 +69,13 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   selectLyrics: (lyrics: LyricsData) =>
     ipcRenderer.invoke('lyra:select-lyrics', lyrics),
 
+  /** Permanently save the current song's lyrics */
+  saveSongLyrics: () => ipcRenderer.invoke('lyra:save-song-lyrics'),
+
+  /** Save per-song audio sync offset (ms) */
+  setSongLyricsOffset: (offsetMs: number) =>
+    ipcRenderer.invoke('lyra:set-song-offset', offsetMs),
+
   /** Send a validated playback control command to YouTube Music */
   sendPlaybackCommand: (cmd: PlaybackCommand) =>
     ipcRenderer.invoke('lyra:playback-command', cmd),
@@ -77,9 +84,9 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   fetchYouTubePlaylist: (playlistId: string) =>
     ipcRenderer.invoke('lyra:fetch-yt-playlist', playlistId),
 
-  /** Search YouTube music via secure main-process API key */
-  searchYouTube: (query: string) =>
-    ipcRenderer.invoke('lyra:youtube-search', query),
+  /** Search YouTube music via secure main-process API key & ranking engine */
+  searchYouTube: (query: string, mode?: 'original_first' | 'all_versions' | 'audio_only') =>
+    ipcRenderer.invoke('lyra:youtube-search', query, mode),
 
   /** Check whether a YouTube API key is configured (never returns raw key) */
   getApiKeyStatus: () => ipcRenderer.invoke('lyra:get-api-key-status'),

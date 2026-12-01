@@ -20,6 +20,8 @@ import {
   RotateCw,
   RotateCcw,
   ImagePlus,
+  Bookmark,
+  BookmarkCheck,
   Search,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -91,6 +93,8 @@ const FullscreenPlayer: React.FC = () => {
     retryLyrics,
     searchLyrics,
     selectLyrics,
+    saveCurrentLyrics,
+    setSongOffset,
   } = usePlayback();
 
   const { settings, updateSettings, openSettings } = useSettings();
@@ -198,7 +202,11 @@ const FullscreenPlayer: React.FC = () => {
 
   const isDark = settings.backgroundMode === 'dark_solid';
   const accent = settings.accentColor || '#F44C26';
-  const syncedTimeMs = Math.max(0, currentTime * 1000 + (settings.lyricsOffsetMs || 0));
+  const effectiveOffsetMs =
+    typeof lyricsState.savedOffsetMs === 'number'
+      ? lyricsState.savedOffsetMs
+      : settings.lyricsOffsetMs || 0;
+  const syncedTimeMs = Math.max(0, currentTime * 1000 + effectiveOffsetMs);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1057,44 +1065,37 @@ const FullscreenPlayer: React.FC = () => {
                     <span>{connectionStatus}</span>
                   </div>
                   <div className="breeze-sync-offset-row">
-                    <span className="breeze-sync-label">Lyrics Sync</span>
+                    <span className="breeze-sync-label">Song Sync</span>
                     <div className="breeze-sync-btns">
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) - 500 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs - 500)}
                       >
                         -0.5s
                       </button>
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) - 100 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs - 100)}
                       >
                         -0.1s
                       </button>
                       <button
                         className="breeze-offset-value"
-                        onClick={() => updateSettings({ lyricsOffsetMs: 0 })}
+                        onClick={() => void setSongOffset(0)}
+                        title="Reset this song's sync offset"
                       >
-                        {settings.lyricsOffsetMs > 0 ? '+' : ''}
-                        {((settings.lyricsOffsetMs || 0) / 1000).toFixed(1)}s
+                        {effectiveOffsetMs > 0 ? '+' : ''}
+                        {(effectiveOffsetMs / 1000).toFixed(1)}s
                       </button>
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) + 100 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs + 100)}
                       >
                         +0.1s
                       </button>
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) + 500 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs + 500)}
                       >
                         +0.5s
                       </button>
@@ -1104,10 +1105,25 @@ const FullscreenPlayer: React.FC = () => {
               )}
               <button
                 className={`breeze-accessory-btn ${
-                  settings.lyricsOffsetMs !== 0 ? 'is-offset-active' : ''
+                  lyricsState.isSaved ? 'is-offset-active' : ''
+                }`}
+                onClick={() => void saveCurrentLyrics()}
+                disabled={!isLive || !lyricsState.lyrics}
+                title={
+                  lyricsState.isSaved
+                    ? 'Lyrics & sync saved for this song'
+                    : 'Save current lyrics & sync for this song'
+                }
+                aria-label="Save lyrics for this song"
+              >
+                {lyricsState.isSaved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+              </button>
+              <button
+                className={`breeze-accessory-btn ${
+                  effectiveOffsetMs !== 0 ? 'is-offset-active' : ''
                 }`}
                 onClick={() => setShowSyncPopover((v) => !v)}
-                title="Lyrics sync offset"
+                title="Lyrics sync offset (saved per song)"
                 aria-label="Lyrics sync offset"
               >
                 <ListMusic size={18} />

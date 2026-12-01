@@ -16,8 +16,16 @@ import {
   type PlaybackPayload,
 } from './wsServer';
 import { LyricsCache } from '../src/services/lyrics/lyricsCache';
+import { SavedLyricsStore } from '../src/services/lyrics/savedLyricsStore';
 import { LyricsManager } from '../src/services/lyrics/LyricsManager';
 import type { LyricsData, LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
+import {
+  buildSearchQueries,
+  deduplicateCandidates,
+  rankAndScoreResults,
+  type RawYouTubeCandidate,
+  type SearchMode,
+} from '../src/services/youtube/songDiscoveryEngine';
 import { SettingsStore } from './settingsStore';
 import { SecretStore, loadEnvFile } from './secretStore';
 import { DiscordRpcService } from './discordRpc';
@@ -630,6 +638,16 @@ ipcMain.handle('lyra:select-lyrics', (_event, lyrics: LyricsData) => {
   return lyricsManager.applyManualLyrics(lyrics);
 });
 
+ipcMain.handle('lyra:save-song-lyrics', () => {
+  if (!lyricsManager) return null;
+  return lyricsManager.saveCurrentLyrics();
+});
+
+ipcMain.handle('lyra:set-song-offset', (_event, offsetMs: number) => {
+  if (!lyricsManager || typeof offsetMs !== 'number' || !Number.isFinite(offsetMs)) return null;
+  return lyricsManager.setCurrentSongOffset(offsetMs);
+});
+
 ipcMain.handle('lyra:update-settings', (_event, patch: Partial<LyraSettings>) => {
   if (!settingsStore) return null;
   const prev = settingsStore.get();
@@ -1065,29 +1083,34 @@ ipcMain.handle('lyra:set-youtube-api-key', (_event, rawKey: string) => {
   return secretStore.setCustomYouTubeApiKey(rawKey);
 });
 
-ipcMain.handle('lyra:youtube-search', async (_event, query: string) => {
-  const apiKey = secretStore?.getYouTubeApiKey() || '';
-  if (!apiKey) {
-    throw new Error('NO_API_KEY');
-  }
-  if (typeof query !== 'string' || !query.trim()) {
-    return [];
-  }
+const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
+const rawSearchCache = new Map<string, { candidates: RawYouTubeCandidate[]; expiresAt: number }>();
 
+async function fetchYouTubeSearchQuery(
+  q: string,
+  apiKey: string,
+): Promise<RawYouTubeCandidate[]> {
   const searchParams = new URLSearchParams({
     part: 'snippet',
     type: 'video',
     videoCategoryId: '10',
-    maxResults: '15',
-    q: query.trim(),
+    maxResults: '10',
+    q,
     key: apiKey,
   });
 
   const searchRes = await fetch(`${YT_DATA_API_BASE}/search?${searchParams.toString()}`);
   if (!searchRes.ok) {
     const errBody = (await searchRes.json().catch(() => ({}))) as {
-      error?: { message?: string };
+      error?: { message?: string; errors?: Array<{ reason?: string }> };
     };
+    const reason = errBody.error?.errors?.[0]?.reason || '';
+    if (searchRes.status === 403 && /quota|limit/i.test(reason + (errBody.error?.message || ''))) {
+      throw new Error('YouTube API daily quota exceeded. Try again later or paste a direct URL.');
+    }
+    if (searchRes.status === 429) {
+      throw new Error('YouTube API rate limit reached. Please wait a moment.');
+    }
     throw new Error(errBody.error?.message || `YouTube API error (${searchRes.status})`);
   }
 
@@ -1097,62 +1120,116 @@ ipcMain.handle('lyra:youtube-search', async (_event, query: string) => {
       snippet?: {
         title?: string;
         channelTitle?: string;
+        description?: string;
         thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
       };
     }>;
   };
 
-  const items = searchJson.items ?? [];
-  const videoIds = items
-    .map((i) => i.id?.videoId)
-    .filter((id): id is string => Boolean(id));
-
-  if (videoIds.length === 0) return [];
-
-  const durationMap = new Map<string, number>();
-  try {
-    const vidParams = new URLSearchParams({
-      part: 'contentDetails',
-      id: videoIds.join(','),
-      key: apiKey,
-    });
-    const vidRes = await fetch(`${YT_DATA_API_BASE}/videos?${vidParams.toString()}`);
-    if (vidRes.ok) {
-      const vidJson = (await vidRes.json()) as {
-        items?: Array<{ id?: string; contentDetails?: { duration?: string } }>;
-      };
-      for (const v of vidJson.items ?? []) {
-        if (v.id && v.contentDetails?.duration) {
-          durationMap.set(v.id, parseIsoDurationSec(v.contentDetails.duration));
-        }
-      }
-    }
-  } catch {
-    // Duration enrichment optional
-  }
-
-  return items
+  return (searchJson.items ?? [])
     .filter((i) => Boolean(i.id?.videoId))
     .map((i) => {
       const vid = i.id!.videoId!;
-      const rawTitle = i.snippet?.title || 'Untitled';
-      const channel = (i.snippet?.channelTitle || 'YouTube').replace(/\s*-\s*Topic$/i, '');
-      const thumb =
-        i.snippet?.thumbnails?.high?.url ||
-        i.snippet?.thumbnails?.medium?.url ||
-        `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
-
       return {
-        id: `yt-${vid}`,
         videoId: vid,
-        title: rawTitle,
-        artist: channel,
-        album: 'YouTube Music',
-        durationSec: durationMap.get(vid) ?? 0,
-        artworkUrl: thumb,
+        title: i.snippet?.title || 'Untitled',
+        channelTitle: i.snippet?.channelTitle || 'YouTube',
+        description: i.snippet?.description || '',
+        artworkUrl:
+          i.snippet?.thumbnails?.high?.url ||
+          i.snippet?.thumbnails?.medium?.url ||
+          `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+        durationSec: 0,
+        querySource: q,
       };
     });
-});
+}
+
+ipcMain.handle(
+  'lyra:youtube-search',
+  async (_event, query: string, mode: SearchMode = 'original_first') => {
+    const apiKey = secretStore?.getYouTubeApiKey() || '';
+    if (!apiKey) {
+      throw new Error('NO_API_KEY');
+    }
+    if (typeof query !== 'string' || !query.trim()) {
+      return [];
+    }
+
+    const cleanQuery = query.trim();
+    const safeMode: SearchMode =
+      mode === 'all_versions' || mode === 'audio_only' ? mode : 'original_first';
+    const cacheKey = cleanQuery.toLowerCase().replace(/\s+/g, ' ');
+    const cached = rawSearchCache.get(cacheKey);
+
+    let uniqueCandidates: RawYouTubeCandidate[];
+    if (cached && cached.expiresAt > Date.now()) {
+      uniqueCandidates = cached.candidates;
+    } else {
+      const queries = buildSearchQueries(cleanQuery, safeMode);
+      const settled = await Promise.allSettled(
+        queries.map((q) => fetchYouTubeSearchQuery(q, apiKey)),
+      );
+
+      const collected: RawYouTubeCandidate[] = [];
+      let firstError: Error | null = null;
+      for (const res of settled) {
+        if (res.status === 'fulfilled') {
+          collected.push(...res.value);
+        } else if (!firstError) {
+          firstError = res.reason instanceof Error ? res.reason : new Error(String(res.reason));
+        }
+      }
+
+      if (collected.length === 0 && firstError) {
+        throw firstError;
+      }
+
+      uniqueCandidates = deduplicateCandidates(collected);
+      const videoIds = uniqueCandidates.map((c) => c.videoId).slice(0, 50);
+
+      if (videoIds.length > 0) {
+        const durationMap = new Map<string, number>();
+        try {
+          const vidParams = new URLSearchParams({
+            part: 'contentDetails',
+            id: videoIds.join(','),
+            key: apiKey,
+          });
+          const vidRes = await fetch(`${YT_DATA_API_BASE}/videos?${vidParams.toString()}`);
+          if (vidRes.ok) {
+            const vidJson = (await vidRes.json()) as {
+              items?: Array<{ id?: string; contentDetails?: { duration?: string } }>;
+            };
+            for (const v of vidJson.items ?? []) {
+              if (v.id && v.contentDetails?.duration) {
+                durationMap.set(v.id, parseIsoDurationSec(v.contentDetails.duration));
+              }
+            }
+          }
+        } catch {
+          // Duration enrichment optional
+        }
+
+        uniqueCandidates = uniqueCandidates.map((c) => ({
+          ...c,
+          durationSec: durationMap.get(c.videoId) ?? c.durationSec,
+        }));
+      }
+
+      if (rawSearchCache.size >= 80) {
+        const oldestKey = rawSearchCache.keys().next().value;
+        if (oldestKey) rawSearchCache.delete(oldestKey);
+      }
+      rawSearchCache.set(cacheKey, {
+        candidates: uniqueCandidates,
+        expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+      });
+    }
+
+    return rankAndScoreResults(uniqueCandidates, cleanQuery, safeMode);
+  },
+);
 
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
@@ -1167,8 +1244,10 @@ app.whenReady().then(() => {
   discordRpc.setEnabled(settingsStore.get().discordRpcEnabled);
 
   const cachePath = path.join(userDataDir, 'lyra-lyrics-cache.json');
+  const savedLyricsPath = path.join(userDataDir, 'lyra-saved-lyrics.json');
   lyricsManager = new LyricsManager({
     cache: new LyricsCache(cachePath),
+    savedStore: new SavedLyricsStore(savedLyricsPath),
     onStateChange: (event: LyricsResultEvent) => {
       broadcastToWindows('lyra:lyrics-update', event);
     },

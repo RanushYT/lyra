@@ -61,6 +61,8 @@ export interface LyricsResultEvent {
   trackKey: string;
   lyrics: LyricsData | null;
   fromCache?: boolean;
+  isSaved?: boolean;
+  savedOffsetMs?: number;
   message?: string;
 }
 

@@ -40,6 +40,8 @@ declare global {
     retryLyrics: () => Promise<LyricsResultEvent | null>;
     searchLyrics: (query: { title: string; artist: string }) => Promise<LyricsData[]>;
     selectLyrics: (lyrics: LyricsData) => Promise<LyricsResultEvent | null>;
+    saveSongLyrics: () => Promise<LyricsResultEvent | null>;
+    setSongLyricsOffset: (offsetMs: number) => Promise<LyricsResultEvent | null>;
     sendPlaybackCommand: (cmd: {
       action: 'TOGGLE_PLAY' | 'NEXT_TRACK' | 'PREV_TRACK' | 'SEEK' | 'SET_VOLUME' | 'TOGGLE_MUTE';
       value?: number;
@@ -59,15 +61,23 @@ declare global {
         artworkUrl?: string;
       }>;
     }>;
-    searchYouTube: (query: string) => Promise<
+    searchYouTube: (
+      query: string,
+      mode?: 'original_first' | 'all_versions' | 'audio_only',
+    ) => Promise<
       Array<{
         id: string;
         videoId: string;
         title: string;
         artist: string;
         album: string;
+        channelTitle?: string;
         durationSec: number;
         artworkUrl?: string;
+        score?: number;
+        confidence?: 'high' | 'medium' | 'low';
+        isOfficial?: boolean;
+        versionTag?: string;
       }>
     >;
     getApiKeyStatus: () => Promise<{
@@ -170,6 +180,10 @@ declare global {
     searchLyrics: (title: string, artist: string) => Promise<LyricsData[]>;
     /** Apply manually chosen lyrics */
     selectLyrics: (lyrics: LyricsData) => Promise<void>;
+    /** Permanently save the current song's lyrics */
+    saveCurrentLyrics: () => Promise<void>;
+    /** Save per-song audio sync offset in ms */
+    setSongOffset: (offsetMs: number) => Promise<void>;
   }
 }
 

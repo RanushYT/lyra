@@ -9,10 +9,12 @@ import type {
 import { LiriQoProvider } from './LiriQoProvider';
 import { LRCLIBProvider } from './LRCLIBProvider';
 import { LyricsCache } from './lyricsCache';
+import { SavedLyricsStore } from './savedLyricsStore';
 import { normalizeMetadataText, selectBestCandidate } from './lyricsMatcher';
 
 export interface LyricsManagerOptions {
   cache?: LyricsCache;
+  savedStore?: SavedLyricsStore;
   providers?: LyricsProvider[];
   onStateChange?: (event: LyricsResultEvent) => void;
 }
@@ -50,6 +52,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  */
 export class LyricsManager {
   private readonly cache: LyricsCache;
+  private readonly savedStore?: SavedLyricsStore;
   private readonly providers: LyricsProvider[];
   private readonly onStateChange?: (event: LyricsResultEvent) => void;
 
@@ -65,6 +68,7 @@ export class LyricsManager {
 
   constructor(options: LyricsManagerOptions = {}) {
     this.cache = options.cache ?? new LyricsCache(null);
+    this.savedStore = options.savedStore;
     this.providers = options.providers ?? [new LiriQoProvider(), new LRCLIBProvider()];
     this.onStateChange = options.onStateChange;
   }
@@ -74,8 +78,14 @@ export class LyricsManager {
   }
 
   private emit(event: LyricsResultEvent): void {
-    this.lastResult = event;
-    this.onStateChange?.(event);
+    const saved = this.savedStore?.get(this.lastQuery);
+    const enriched: LyricsResultEvent = {
+      ...event,
+      isSaved: event.isSaved ?? Boolean(saved?.lyrics),
+      savedOffsetMs: event.savedOffsetMs ?? saved?.offsetMs,
+    };
+    this.lastResult = enriched;
+    this.onStateChange?.(enriched);
   }
 
   public reset(): void {
@@ -133,21 +143,54 @@ export class LyricsManager {
    * Apply manually chosen lyrics to the current track and persist in cache.
    */
   public applyManualLyrics(lyrics: LyricsData): LyricsResultEvent {
-    const trackKey = this.currentTrackKey ?? buildTrackKey({
+    const query: LyricsQuery = this.lastQuery ?? {
+      videoId: lyrics.videoId,
       title: lyrics.title,
       artist: lyrics.artist,
       duration: lyrics.duration,
-    });
+    };
+    const trackKey = this.currentTrackKey ?? buildTrackKey(query);
 
-    if (this.lastQuery) {
-      this.cache.set(this.lastQuery, lyrics);
-    }
+    this.cache.set(query, lyrics);
+    const saved = this.savedStore?.saveLyrics(query, lyrics);
 
     const event: LyricsResultEvent = {
       state: lyrics.instrumental ? 'instrumental' : 'found',
       trackKey,
       lyrics,
       fromCache: false,
+      isSaved: Boolean(saved?.lyrics),
+      savedOffsetMs: saved?.offsetMs,
+    };
+    this.emit(event);
+    return event;
+  }
+
+  /**
+   * Permanently save the currently loaded lyrics for the active song.
+   */
+  public saveCurrentLyrics(): LyricsResultEvent | null {
+    if (!this.lastQuery || !this.lastResult.lyrics) return null;
+    const saved = this.savedStore?.saveLyrics(this.lastQuery, this.lastResult.lyrics);
+    const event: LyricsResultEvent = {
+      ...this.lastResult,
+      isSaved: true,
+      savedOffsetMs: saved?.offsetMs ?? this.lastResult.savedOffsetMs,
+    };
+    this.emit(event);
+    return event;
+  }
+
+  /**
+   * Persist per-song audio sync offset (ms) and broadcast to UI windows.
+   */
+  public setCurrentSongOffset(offsetMs: number): LyricsResultEvent | null {
+    if (!this.lastQuery) return null;
+    const saved = this.savedStore?.saveOffset(this.lastQuery, offsetMs);
+    const event: LyricsResultEvent = {
+      ...this.lastResult,
+      savedOffsetMs: saved?.offsetMs ?? offsetMs,
+      isSaved: Boolean(saved?.lyrics || this.lastResult.isSaved),
     };
     this.emit(event);
     return event;
@@ -176,7 +219,22 @@ export class LyricsManager {
 
     const isStale = () => seq !== this.requestSeq || controller.signal.aborted;
 
-    // 1. Check local cache first
+    // 0. Check permanent user-saved lyrics & offset first
+    const savedEntry = this.savedStore?.get(query);
+    if (!forceRefresh && savedEntry?.lyrics) {
+      const savedResult: LyricsResultEvent = {
+        state: savedEntry.lyrics.instrumental ? 'instrumental' : 'found',
+        trackKey,
+        lyrics: savedEntry.lyrics,
+        fromCache: true,
+        isSaved: true,
+        savedOffsetMs: savedEntry.offsetMs,
+      };
+      if (!isStale()) this.emit(savedResult);
+      return savedResult;
+    }
+
+    // 1. Check local cache next
     if (forceRefresh) {
       this.cache.invalidate(query);
     } else {
@@ -187,6 +245,7 @@ export class LyricsManager {
           trackKey,
           lyrics: cached.lyrics,
           fromCache: true,
+          savedOffsetMs: savedEntry?.offsetMs,
         };
         if (!isStale()) this.emit(result);
         return result;

@@ -26,6 +26,10 @@ export interface MusicTrackItem {
   accentHex: string;
   isPlaceholder?: boolean;
   liked?: boolean;
+  channelTitle?: string;
+  isOfficial?: boolean;
+  confidence?: 'high' | 'medium' | 'low';
+  versionTag?: string;
 }
 
 export interface AlbumItem {

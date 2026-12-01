@@ -168,6 +168,7 @@ const LyricsOverlay: React.FC = () => {
     retryLyrics,
     searchLyrics,
     selectLyrics,
+    setSongOffset,
   } = usePlayback();
 
   const { settings, updateSettings, openSettings } = useSettings();
@@ -179,7 +180,11 @@ const LyricsOverlay: React.FC = () => {
   const progressBarRef = useRef<HTMLDivElement | null>(null);
 
   const currentTimeMs = currentTime * 1000;
-  const syncedTimeMs = Math.max(0, currentTimeMs + (settings.lyricsOffsetMs || 0));
+  const effectiveOffsetMs =
+    typeof lyricsState.savedOffsetMs === 'number'
+      ? lyricsState.savedOffsetMs
+      : settings.lyricsOffsetMs || 0;
+  const syncedTimeMs = Math.max(0, currentTimeMs + effectiveOffsetMs);
   const isDark = settings.backgroundMode === 'dark_solid';
   const accent = settings.accentColor || '#F44C26';
 
@@ -739,48 +744,40 @@ const LyricsOverlay: React.FC = () => {
                     </span>
                   </div>
                   <div className="breeze-sync-offset-row">
-                    <span className="breeze-sync-label">Lyrics Sync</span>
+                    <span className="breeze-sync-label">Song Sync</span>
                     <div className="breeze-sync-btns">
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) - 500 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs - 500)}
                         title="Delay lyrics by 0.5s"
                       >
                         -0.5s
                       </button>
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) - 100 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs - 100)}
                         title="Delay lyrics by 0.1s"
                       >
                         -0.1s
                       </button>
                       <button
                         className="breeze-offset-value"
-                        onClick={() => updateSettings({ lyricsOffsetMs: 0 })}
+                        onClick={() => void setSongOffset(0)}
                         title="Click to reset sync offset to 0.0s"
                       >
-                        {settings.lyricsOffsetMs > 0 ? '+' : ''}
-                        {((settings.lyricsOffsetMs || 0) / 1000).toFixed(1)}s
+                        {effectiveOffsetMs > 0 ? '+' : ''}
+                        {(effectiveOffsetMs / 1000).toFixed(1)}s
                       </button>
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) + 100 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs + 100)}
                         title="Advance lyrics by 0.1s"
                       >
                         +0.1s
                       </button>
                       <button
                         className="breeze-offset-btn"
-                        onClick={() =>
-                          updateSettings({ lyricsOffsetMs: (settings.lyricsOffsetMs || 0) + 500 })
-                        }
+                        onClick={() => void setSongOffset(effectiveOffsetMs + 500)}
                         title="Advance lyrics by 0.5s"
                       >
                         +0.5s
@@ -791,7 +788,7 @@ const LyricsOverlay: React.FC = () => {
               )}
               <button
                 className={`breeze-accessory-btn ${
-                  settings.lyricsOffsetMs !== 0 ? 'is-offset-active' : ''
+                  effectiveOffsetMs !== 0 ? 'is-offset-active' : ''
                 }`}
                 onClick={() => setShowInfoPopover((v) => !v)}
                 title="Lyrics sync offset & provider status"

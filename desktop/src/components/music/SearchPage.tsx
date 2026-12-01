@@ -4,6 +4,7 @@ import MusicCard from './MusicCard';
 import { MOCK_TRACKS } from '../../data/mockCatalog';
 import {
   searchPlayableMusic,
+  type SearchMode,
   type UnifiedSearchResult,
 } from '../../services/youtube/youtubeSearchService';
 import type { MusicTrackItem } from '../../types/music';
@@ -23,6 +24,7 @@ const SearchPage: React.FC<SearchPageProps> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [apiConfigured, setApiConfigured] = useState(false);
+  const [searchMode, setSearchMode] = useState<SearchMode>('original_first');
   const [searchResult, setSearchResult] = useState<UnifiedSearchResult>({
     tracks: [],
     mode: 'local_catalog',
@@ -47,7 +49,7 @@ const SearchPage: React.FC<SearchPageProps> = ({
     setLoading(true);
 
     const timer = setTimeout(async () => {
-      const res = await searchPlayableMusic(query);
+      const res = await searchPlayableMusic(query, searchMode);
       if (!cancelled) {
         setSearchResult(res);
         setLoading(false);
@@ -58,7 +60,7 @@ const SearchPage: React.FC<SearchPageProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, hasQuery]);
+  }, [query, hasQuery, searchMode]);
 
   return (
     <div className="ym-page">
@@ -84,6 +86,27 @@ const SearchPage: React.FC<SearchPageProps> = ({
               <X size={16} />
             </button>
           )}
+        </div>
+
+        <div className="ym-search-modes" role="tablist" aria-label="Search ranking mode">
+          {(
+            [
+              { id: 'original_first', label: 'Original First' },
+              { id: 'all_versions', label: 'All Versions' },
+              { id: 'audio_only', label: 'Audio Only' },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={searchMode === m.id}
+              className={`ym-search-mode-pill ${searchMode === m.id ? 'is-active' : ''}`}
+              onClick={() => setSearchMode(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
 
         <div className="ym-search-disclaimer">
@@ -179,8 +202,23 @@ const SearchPage: React.FC<SearchPageProps> = ({
                   }
                 />
                 <div className="ym-track-info">
-                  <strong>{track.title}</strong>
-                  <span>{track.artist}</span>
+                  <div className="ym-track-title-row">
+                    <strong>{track.title}</strong>
+                    {track.isOfficial && (
+                      <span className="ym-badge-official" title="Verified Official / Topic Recording">
+                        Official
+                      </span>
+                    )}
+                    {track.versionTag && !track.isOfficial && (
+                      <span className="ym-badge-version">{track.versionTag}</span>
+                    )}
+                    {track.confidence === 'low' && (
+                      <span className="ym-badge-lowconf" title="Low match confidence — verify version before playing">
+                        Low confidence
+                      </span>
+                    )}
+                  </div>
+                  <span>{track.channelTitle || track.artist}</span>
                 </div>
                 <span className="ym-track-album">{track.album}</span>
                 <span className="ym-track-dur">

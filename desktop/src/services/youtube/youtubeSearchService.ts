@@ -1,5 +1,8 @@
 import type { MusicTrackItem, SavedPlaylist } from '../../types/music';
 import { searchMockCatalog } from '../../data/mockCatalog';
+import type { SearchMode } from './songDiscoveryEngine';
+
+export type { SearchMode } from './songDiscoveryEngine';
 
 const YT_DATA_API_BASE = 'https://www.googleapis.com/youtube/v3';
 const YT_OEMBED_URL = 'https://www.youtube.com/oembed';
@@ -205,6 +208,7 @@ export interface UnifiedSearchResult {
  */
 export async function searchPlayableMusic(
   query: string,
+  mode: SearchMode = 'original_first',
 ): Promise<UnifiedSearchResult> {
   const trimmed = query.trim();
   if (!trimmed) {
@@ -225,15 +229,19 @@ export async function searchPlayableMusic(
 
   if (typeof window !== 'undefined' && window.lyraAPI?.searchYouTube) {
     try {
-      const items = await window.lyraAPI.searchYouTube(trimmed);
+      const items = await window.lyraAPI.searchYouTube(trimmed, mode);
       const tracks: MusicTrackItem[] = items.map((i) => ({
         id: i.id,
         videoId: i.videoId,
         title: i.title,
         artist: i.artist,
         album: i.album,
+        channelTitle: i.channelTitle,
         durationSec: i.durationSec,
         artworkUrl: i.artworkUrl,
+        isOfficial: i.isOfficial,
+        confidence: i.confidence,
+        versionTag: i.versionTag,
         artworkGradient: 'linear-gradient(135deg, #18181b 0%, #e13c20 100%)',
         accentHex: '#e13c20',
       }));

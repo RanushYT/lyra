@@ -272,6 +272,14 @@ export function usePlayback(): PlaybackState {
     await window.lyraAPI?.selectLyrics(lyrics);
   }, []);
 
+  const saveCurrentLyrics = useCallback(async (): Promise<void> => {
+    await window.lyraAPI?.saveSongLyrics();
+  }, []);
+
+  const setSongOffset = useCallback(async (offsetMs: number): Promise<void> => {
+    await window.lyraAPI?.setSongLyricsOffset(offsetMs);
+  }, []);
+
   if (isLive && livePayload) {
     return {
       currentTime: liveTime,
@@ -298,6 +306,8 @@ export function usePlayback(): PlaybackState {
       retryLyrics,
       searchLyrics,
       selectLyrics,
+      saveCurrentLyrics,
+      setSongOffset,
     };
   }
 
@@ -321,5 +331,7 @@ export function usePlayback(): PlaybackState {
     retryLyrics,
     searchLyrics,
     selectLyrics,
+    saveCurrentLyrics,
+    setSongOffset,
   };
 }
