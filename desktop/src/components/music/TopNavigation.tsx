@@ -68,12 +68,12 @@ const TopNavigation: React.FC<TopNavigationProps> = ({
         </div>
 
         <button
-          className={`ym-top-action-btn ${overlayVisible ? 'is-active' : ''}`}
+          className={`ym-top-icon-btn ${overlayVisible ? 'is-active' : ''}`}
           onClick={onToggleOverlay}
           title={overlayVisible ? 'Hide Floating Lyrics Overlay' : 'Show Floating Lyrics Overlay'}
+          aria-label={overlayVisible ? 'Hide Floating Lyrics Overlay' : 'Show Floating Lyrics Overlay'}
         >
           <Mic2 size={15} />
-          <span>Lyrics Overlay</span>
         </button>
 
         <button

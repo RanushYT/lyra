@@ -14,7 +14,9 @@ import { usePlaybackManager } from '../../hooks/usePlaybackManager';
 import { useSettings } from '../../hooks/useSettings';
 import { importYouTubePlaylist } from '../../services/youtube/youtubeSearchService';
 import {
+  addTrackToPlaylist,
   clearRecentPlays,
+  createCustomPlaylist,
   loadFollowedArtistIds,
   loadLikedTracks,
   loadRecentPlays,
@@ -24,6 +26,9 @@ import {
   pickRecommendedTrack,
   recordRecentPlay,
   removeSavedPlaylist,
+  removeTrackFromPlaylist,
+  renamePlaylist,
+  reorderPlaylistTrack,
   savePlaylist,
   saveUiPrefs,
   toggleFollowedArtistId,
@@ -97,6 +102,8 @@ const MusicApp: React.FC = () => {
   const [previewTrack, setPreviewTrack] = useState<MusicTrackItem>(
     () => loadRecentPlays()[0] ?? MOCK_TRACKS[0],
   );
+  const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
+  const [playbackQueue, setPlaybackQueue] = useState<MusicTrackItem[]>([]);
   const [queueOpen, setQueueOpen] = useState(false);
 
   const lastRecordedKeyRef = useRef<string | null>(null);
@@ -138,7 +145,41 @@ const MusicApp: React.FC = () => {
     setRecentPlays(recordRecentPlay(item));
   }, [snapshot.status, snapshot.metadata, snapshot.duration]);
 
-  // Auto-recommend and play a random track from Liked Songs or History when YT IFrame track ends
+  const isSameTrack = (
+    a: { id?: string; videoId?: string },
+    b: { trackId?: string; id?: string; videoId?: string },
+  ): boolean => {
+    if (a.videoId && b.videoId && a.videoId === b.videoId) return true;
+    const bId = b.trackId ?? b.id;
+    return Boolean(a.id && bId && a.id === bId);
+  };
+
+  const resolveTrackVideoId = async (track: MusicTrackItem): Promise<MusicTrackItem> => {
+    if (track.videoId || !window.lyraAPI?.searchYouTube) return track;
+    try {
+      const matches = await window.lyraAPI.searchYouTube(`${track.title} ${track.artist}`);
+      if (matches.length > 0 && matches[0].videoId) {
+        return {
+          ...track,
+          videoId: matches[0].videoId,
+          artworkUrl: track.artworkUrl || matches[0].artworkUrl,
+          durationSec: track.durationSec || matches[0].durationSec,
+        };
+      }
+    } catch {
+      // Ignore lookup error
+    }
+    return track;
+  };
+
+  const playFromResolvedQueue = (target: MusicTrackItem, queueList: MusicTrackItem[]) => {
+    if (!target.videoId) return;
+    setPreviewTrack(target);
+    const playable = queueList.filter((t) => Boolean(t.videoId));
+    void loadYouTubeTrack(toPlaybackMeta(target), playable.map(toPlaybackMeta));
+  };
+
+  // Auto-advance next song in playbackQueue / active playlist, or recommend from Liked Songs / History
   useEffect(() => {
     if (activeSourceId !== 'youtube_iframe' || snapshot.status !== 'ended') {
       if (snapshot.status === 'playing' || snapshot.status === 'loading') {
@@ -151,6 +192,25 @@ const MusicApp: React.FC = () => {
     if (lastEndedTrackRef.current === endedKey) return;
     lastEndedTrackRef.current = endedKey;
 
+    if (playbackQueue.length > 0) {
+      const currentIdx = playbackQueue.findIndex((t) =>
+        isSameTrack(t, { trackId: snapshot.metadata?.trackId, videoId: snapshot.metadata?.videoId }),
+      );
+      if (currentIdx >= 0 && currentIdx + 1 < playbackQueue.length) {
+        const nextQueued = playbackQueue[currentIdx + 1];
+        if (nextQueued?.videoId) {
+          playFromResolvedQueue(nextQueued, playbackQueue);
+          return;
+        }
+      } else if (currentIdx === -1 && playbackQueue[0]?.videoId) {
+        playFromResolvedQueue(playbackQueue[0], playbackQueue);
+        return;
+      } else if (activePlaylistId && playbackQueue.length > 1 && playbackQueue[0]?.videoId) {
+        playFromResolvedQueue(playbackQueue[0], playbackQueue);
+        return;
+      }
+    }
+
     const nextTrack = pickRecommendedTrack(
       { id: snapshot.metadata?.trackId, videoId: snapshot.metadata?.videoId },
       likedTracks,
@@ -160,44 +220,130 @@ const MusicApp: React.FC = () => {
     if (nextTrack) {
       void handlePlayTrack(nextTrack);
     }
-  }, [activeSourceId, snapshot.status, snapshot.metadata, likedTracks, recentPlays]);
+  }, [
+    activeSourceId,
+    snapshot.status,
+    snapshot.metadata,
+    playbackQueue,
+    activePlaylistId,
+    likedTracks,
+    recentPlays,
+  ]);
 
   const handlePlayTrack = async (track: MusicTrackItem, customQueue?: MusicTrackItem[]) => {
-    let targetTrack = track;
+    setActivePlaylistId(null);
     setPreviewTrack(track);
 
-    // If track came from history without a videoId, resolve it via YouTube Search so it plays in YT IFrame without Chrome
-    if (!targetTrack.videoId && window.lyraAPI?.searchYouTube) {
-      try {
-        const matches = await window.lyraAPI.searchYouTube(`${track.title} ${track.artist}`);
-        if (matches.length > 0 && matches[0].videoId) {
-          targetTrack = {
-            ...track,
-            videoId: matches[0].videoId,
-            artworkUrl: track.artworkUrl || matches[0].artworkUrl,
-            durationSec: track.durationSec || matches[0].durationSec,
-          };
-          setPreviewTrack(targetTrack);
-          setRecentPlays(recordRecentPlay(targetTrack));
-        }
-      } catch {
-        // Ignore lookup error
-      }
+    const targetTrack = await resolveTrackVideoId(track);
+    if (targetTrack.videoId && !track.videoId) {
+      setPreviewTrack(targetTrack);
+      setRecentPlays(recordRecentPlay(targetTrack));
     }
 
     if (targetTrack.videoId) {
-      const sourceQueue = customQueue ?? (recentPlays.length > 0 ? recentPlays : MOCK_TRACKS);
-      const queueMeta = sourceQueue.filter((t) => Boolean(t.videoId)).map(toPlaybackMeta);
-      void loadYouTubeTrack(toPlaybackMeta(targetTrack), queueMeta);
+      const baseQueue = customQueue ?? (recentPlays.length > 0 ? recentPlays : MOCK_TRACKS);
+      const nextQueue = baseQueue.some((t) => isSameTrack(t, targetTrack))
+        ? baseQueue.map((t) => (isSameTrack(t, targetTrack) ? targetTrack : t))
+        : [targetTrack, ...baseQueue];
+      setPlaybackQueue(nextQueue);
+      playFromResolvedQueue(targetTrack, nextQueue);
     }
+  };
+
+  const handlePlayNext = async (track: MusicTrackItem) => {
+    const resolved = await resolveTrackVideoId(track);
+    if (!resolved.videoId) return;
+
+    if (!snapshot.metadata) {
+      await handlePlayTrack(resolved);
+      return;
+    }
+
+    const currentItem = fromPlaybackMeta(snapshot.metadata, snapshot.duration);
+    setPlaybackQueue((prev) => {
+      const base = prev.length > 0 ? prev : [currentItem];
+      const currentIdx = base.findIndex((t) => isSameTrack(t, currentItem));
+      const insertAt = currentIdx >= 0 ? currentIdx + 1 : 1;
+      const cleaned = base.filter(
+        (t, idx) => idx <= currentIdx || !isSameTrack(t, resolved),
+      );
+      const nextQueue = [
+        ...cleaned.slice(0, insertAt),
+        resolved,
+        ...cleaned.slice(insertAt),
+      ];
+      return nextQueue;
+    });
+  };
+
+  const handleAddToQueue = async (track: MusicTrackItem) => {
+    const resolved = await resolveTrackVideoId(track);
+    if (!resolved.videoId) return;
+
+    setPlaybackQueue((prev) => {
+      const base =
+        prev.length > 0
+          ? prev
+          : snapshot.metadata
+            ? [fromPlaybackMeta(snapshot.metadata, snapshot.duration)]
+            : [];
+      if (base.some((t) => isSameTrack(t, resolved))) {
+        return base;
+      }
+      return [...base, resolved];
+    });
+  };
+
+  const handleRemoveFromQueue = (index: number) => {
+    setPlaybackQueue((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleQueueNext = () => {
+    if (activeSourceId === 'youtube_iframe' && playbackQueue.length > 0 && snapshot.metadata) {
+      const currentIdx = playbackQueue.findIndex((t) =>
+        isSameTrack(t, { trackId: snapshot.metadata?.trackId, videoId: snapshot.metadata?.videoId }),
+      );
+      const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % playbackQueue.length : 0;
+      const nextTrack = playbackQueue[nextIdx];
+      if (nextTrack?.videoId) {
+        playFromResolvedQueue(nextTrack, playbackQueue);
+        return;
+      }
+    }
+    next();
+  };
+
+  const handleQueuePrev = () => {
+    if (activeSourceId === 'youtube_iframe' && playbackQueue.length > 0 && snapshot.metadata) {
+      const currentIdx = playbackQueue.findIndex((t) =>
+        isSameTrack(t, { trackId: snapshot.metadata?.trackId, videoId: snapshot.metadata?.videoId }),
+      );
+      const prevIdx =
+        currentIdx >= 0
+          ? (currentIdx - 1 + playbackQueue.length) % playbackQueue.length
+          : 0;
+      const prevTrack = playbackQueue[prevIdx];
+      if (prevTrack?.videoId) {
+        playFromResolvedQueue(prevTrack, playbackQueue);
+        return;
+      }
+    }
+    previous();
   };
 
   const handlePlayPlaylist = (playlist: SavedPlaylist, startIndex = 0) => {
     const playable = playlist.tracks.filter((t) => Boolean(t.videoId));
     if (playable.length === 0) return;
-    const target = playable[Math.min(startIndex, playable.length - 1)];
-    setPreviewTrack(target);
-    void loadYouTubeTrack(toPlaybackMeta(target), playable.map(toPlaybackMeta));
+
+    const requested = playlist.tracks[startIndex];
+    const target =
+      (requested && requested.videoId
+        ? playable.find((t) => t.id === requested.id || t.videoId === requested.videoId)
+        : undefined) ?? playable[Math.min(startIndex, playable.length - 1)];
+
+    setActivePlaylistId(playlist.id);
+    setPlaybackQueue(playable);
+    playFromResolvedQueue(target, playable);
   };
 
   const handleImportPlaylist = async (url: string) => {
@@ -206,7 +352,32 @@ const MusicApp: React.FC = () => {
   };
 
   const handleDeletePlaylist = (id: string) => {
+    if (activePlaylistId === id) setActivePlaylistId(null);
     setSavedPlaylists(removeSavedPlaylist(id));
+  };
+
+  const handleCreatePlaylist = (title: string) => {
+    setSavedPlaylists(createCustomPlaylist(title));
+  };
+
+  const handleRenamePlaylist = (playlistId: string, title: string) => {
+    setSavedPlaylists(renamePlaylist(playlistId, title));
+  };
+
+  const handleReorderPlaylistTrack = (
+    playlistId: string,
+    fromIndex: number,
+    toIndex: number,
+  ) => {
+    setSavedPlaylists(reorderPlaylistTrack(playlistId, fromIndex, toIndex));
+  };
+
+  const handleAddTrackToPlaylist = (playlistId: string, track: MusicTrackItem) => {
+    setSavedPlaylists(addTrackToPlaylist(playlistId, track));
+  };
+
+  const handleRemoveTrackFromPlaylist = (playlistId: string, trackIndex: number) => {
+    setSavedPlaylists(removeTrackFromPlaylist(playlistId, trackIndex));
   };
 
   const handleClearRecent = () => {
@@ -245,7 +416,12 @@ const MusicApp: React.FC = () => {
         ? 'recent'
         : 'liked';
 
-  const queueItems = recentPlays.length > 0 ? recentPlays : MOCK_TRACKS;
+  const queueItems =
+    playbackQueue.length > 0
+      ? playbackQueue
+      : recentPlays.length > 0
+        ? recentPlays
+        : MOCK_TRACKS;
 
   return (
     <div className="ym-app-shell">
@@ -302,6 +478,8 @@ const MusicApp: React.FC = () => {
                 query={searchQuery}
                 onQueryChange={setSearchQuery}
                 onSelectTrack={handlePlayTrack}
+                onPlayNext={handlePlayNext}
+                onAddToQueue={handleAddToQueue}
                 onOpenSettings={() => setActivePage('settings')}
               />
             )}
@@ -315,9 +493,16 @@ const MusicApp: React.FC = () => {
                 savedPlaylists={savedPlaylists}
                 followedArtistIds={followedArtistIds}
                 onSelectTrack={handlePlayTrack}
+                onPlayNext={handlePlayNext}
+                onAddToQueue={handleAddToQueue}
                 onPlayPlaylist={handlePlayPlaylist}
                 onImportPlaylist={handleImportPlaylist}
                 onDeletePlaylist={handleDeletePlaylist}
+                onCreatePlaylist={handleCreatePlaylist}
+                onRenamePlaylist={handleRenamePlaylist}
+                onReorderPlaylistTrack={handleReorderPlaylistTrack}
+                onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
                 onClearRecent={handleClearRecent}
                 onToggleFollowArtist={handleToggleFollowArtist}
               />
@@ -329,40 +514,70 @@ const MusicApp: React.FC = () => {
         {queueOpen && (
           <aside className="ym-queue-drawer" aria-label="Up Next Queue">
             <div className="ym-queue-header">
-              <span>{recentPlays.length > 0 ? 'Recent & Up Next' : 'Up Next (Sample Queue)'}</span>
+              <span>
+                {playbackQueue.length > 0
+                  ? `Up Next Queue (${playbackQueue.length})`
+                  : recentPlays.length > 0
+                    ? 'Recent & Up Next'
+                    : 'Up Next (Sample Queue)'}
+              </span>
               <button onClick={() => setQueueOpen(false)} aria-label="Close queue">
                 <X size={16} />
               </button>
             </div>
             <div className="ym-queue-list">
-              {queueItems.map((t, idx) => (
-                <button
-                  key={`q-${t.id}-${idx}`}
-                  className={`ym-queue-item ${
-                    !snapshot.metadata && previewTrack.id === t.id ? 'is-selected' : ''
-                  }`}
-                  onClick={() => handlePlayTrack(t, queueItems)}
-                >
+              {queueItems.map((t, idx) => {
+                const isActiveQueueItem = snapshot.metadata
+                  ? isSameTrack(t, {
+                      trackId: snapshot.metadata.trackId,
+                      videoId: snapshot.metadata.videoId,
+                    })
+                  : previewTrack.id === t.id;
+                return (
                   <div
-                    className="ym-queue-art"
-                    style={
-                      t.artworkUrl
-                        ? {
-                            backgroundImage: `url(${t.artworkUrl})`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
-                          }
-                        : { background: t.artworkGradient }
-                    }
+                    key={`q-${t.id}-${idx}`}
+                    className={`ym-queue-item ym-queue-item--row ${
+                      isActiveQueueItem ? 'is-selected' : ''
+                    }`}
                   >
-                    {!t.artworkUrl && <Music2 size={14} />}
+                    <button
+                      type="button"
+                      className="ym-queue-item-main"
+                      onClick={() => handlePlayTrack(t, queueItems)}
+                    >
+                      <div
+                        className="ym-queue-art"
+                        style={
+                          t.artworkUrl
+                            ? {
+                                backgroundImage: `url(${t.artworkUrl})`,
+                                backgroundSize: 'cover',
+                                backgroundPosition: 'center',
+                              }
+                            : { background: t.artworkGradient }
+                        }
+                      >
+                        {!t.artworkUrl && <Music2 size={14} />}
+                      </div>
+                      <div className="ym-queue-meta">
+                        <strong>{t.title}</strong>
+                        <span>{t.artist}</span>
+                      </div>
+                    </button>
+                    {playbackQueue.length > 0 && !isActiveQueueItem && (
+                      <button
+                        type="button"
+                        className="ym-pl-mini-btn"
+                        onClick={() => handleRemoveFromQueue(idx)}
+                        title="Remove from queue"
+                        aria-label={`Remove ${t.title} from queue`}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
                   </div>
-                  <div className="ym-queue-meta">
-                    <strong>{t.title}</strong>
-                    <span>{t.artist}</span>
-                  </div>
-                </button>
-              ))}
+                );
+              })}
             </div>
           </aside>
         )}
@@ -378,8 +593,8 @@ const MusicApp: React.FC = () => {
         onDismissError={dismissError}
         onToggleLike={handleToggleLike}
         onTogglePlay={togglePlayPause}
-        onPrev={previous}
-        onNext={next}
+        onPrev={handleQueuePrev}
+        onNext={handleQueueNext}
         onSeek={seekTo}
         onVolumeChange={setVolume}
         onToggleMute={toggleMute}

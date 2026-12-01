@@ -553,15 +553,15 @@ const LyricsOverlay: React.FC = () => {
           <button
             className="breeze-nav-btn"
             onClick={handleCloseOrHide}
-            title={settings.minimizeToTray ? 'Hide to tray' : 'Quit Lyra'}
-            aria-label={settings.minimizeToTray ? 'Hide overlay' : 'Quit Lyra'}
+            title={settings.minimizeToTray ? 'Hide to tray' : 'Quit Lyrix'}
+            aria-label={settings.minimizeToTray ? 'Hide overlay' : 'Quit Lyrix'}
           >
             <Power size={16} />
           </button>
           <button
             className="breeze-nav-btn"
             onClick={openSettings}
-            title="Open Lyra Settings"
+            title="Open Lyrix Settings"
             aria-label="More options"
           >
             <Menu size={17} />

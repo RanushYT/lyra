@@ -140,25 +140,19 @@ const HomePage: React.FC<HomePageProps> = ({
 
   const lyricSyncLabel = useMemo(() => {
     if (lyricsState?.state === 'searching' || lyricsState?.state === 'retrying') {
-      return 'Fetching synced lyrics...';
+      return 'Fetching lyrics...';
     }
     if (lyricsState?.lyrics) {
       const base =
         lyricsState.lyrics.syncLevel === 'word' || lyricsState.lyrics.syncLevel === 'syllable'
-          ? 'Word-by-word synced'
+          ? 'Word-synced'
           : lyricsState.lyrics.syncLevel === 'line'
-            ? 'Line-by-line synced'
-            : 'Plain lyrics loaded';
-      const tags: string[] = [base];
-      if (lyricsState.isSaved) tags.push('Saved');
-      if (effectiveOffsetMs !== 0) {
-        const sign = effectiveOffsetMs > 0 ? '+' : '';
-        tags.push(`${sign}${(effectiveOffsetMs / 1000).toFixed(1)}s`);
-      }
-      return tags.join(' • ');
+            ? 'Line-synced'
+            : 'Plain lyrics';
+      return lyricsState.isSaved ? `${base} • Saved` : base;
     }
-    return 'Click to open full-screen lyrics';
-  }, [lyricsState, effectiveOffsetMs]);
+    return 'Open full-screen lyrics';
+  }, [lyricsState]);
 
   useAudioVisualizer({
     status: snapshot.status,
@@ -496,7 +490,7 @@ const HomePage: React.FC<HomePageProps> = ({
           <div className="ym-playlist-empty-banner" onClick={() => onNavigate('playlists')}>
             <div>
               <strong>Import your first YouTube playlist</strong>
-              <p>Paste any YouTube or YouTube Music playlist URL to sync it into LYRA.</p>
+              <p>Paste any YouTube or YouTube Music playlist URL to sync it into LYRIX.</p>
             </div>
             <span className="ym-link-btn">
               <span>Import Playlist</span>

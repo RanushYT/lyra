@@ -43,13 +43,13 @@ const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className={`ym-sidebar ${collapsed ? 'is-collapsed' : ''}`}>
       <div className="ym-sidebar-top">
-        <div className="ym-brand" title="LYRA Studio Player">
+        <div className="ym-brand" title="LYRIX Studio Player">
           <div className="ym-brand-mark">
             <Disc3 size={18} />
           </div>
           {!collapsed && (
             <div className="ym-brand-stack">
-              <span className="ym-brand-text">LYRA</span>
+              <span className="ym-brand-text">LYRIX</span>
               <span className="ym-brand-sub">STUDIO PLAYER</span>
             </div>
           )}

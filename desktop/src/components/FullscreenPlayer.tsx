@@ -636,14 +636,14 @@ const FullscreenPlayer: React.FC = () => {
                       <Music2 size={32} style={{ color: '#FFFFFF' }} />
                     </div>
                   </div>
-                  <span className="fs-album-sub">LYRA AUDIO</span>
+                  <span className="fs-album-sub">LYRIX AUDIO</span>
                 </div>
               )}
             </div>
 
             <div className="fs-track-details">
-              <h1 className="fs-title" title={isLive ? song.title : 'LYRA'}>
-                {isLive ? song.title : 'LYRA'}
+              <h1 className="fs-title" title={isLive ? song.title : 'LYRIX'}>
+                {isLive ? song.title : 'LYRIX'}
               </h1>
               <p className="fs-artist" title={isLive ? song.artist : 'Waiting for playback'}>
                 {isLive ? song.artist : 'Waiting for playback'}
@@ -850,7 +850,7 @@ const FullscreenPlayer: React.FC = () => {
                               <Music2 size={32} style={{ color: '#FFFFFF' }} />
                             </div>
                           </div>
-                          <span className="fs-album-sub">LYRA AUDIO</span>
+                          <span className="fs-album-sub">LYRIX AUDIO</span>
                         </div>
                       )}
                     </div>

@@ -203,7 +203,7 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
       <aside className="settings-sidebar">
         <div className="settings-brand">
           <Music2 size={16} style={{ color: settings.accentColor }} />
-          <span>LYRA SETTINGS</span>
+          <span>LYRIX SETTINGS</span>
         </div>
 
         <nav className="settings-nav">

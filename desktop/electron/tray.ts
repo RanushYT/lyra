@@ -91,7 +91,7 @@ export class LyraTrayManager {
     if (this.tray) return;
     const icon = nativeImage.createFromBuffer(createTrayIconBuffer(16));
     this.tray = new Tray(icon);
-    this.tray.setToolTip('Lyra — Open Music Player');
+    this.tray.setToolTip('Lyrix — Open Music Player');
     this.tray.on('click', () => {
       this.actions.onOpenMusicApp();
     });
@@ -146,7 +146,7 @@ export class LyraTrayManager {
       },
       { type: 'separator' },
       {
-        label: 'Open Lyra Music Player',
+        label: 'Open Lyrix Music Player',
         click: () => this.actions.onOpenMusicApp(),
       },
       {
@@ -159,7 +159,7 @@ export class LyraTrayManager {
       },
       { type: 'separator' },
       {
-        label: 'Quit Lyra',
+        label: 'Quit Lyrix',
         click: () => this.actions.onQuit(),
       },
     ]);

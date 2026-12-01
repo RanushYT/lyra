@@ -98,6 +98,94 @@ export function removeSavedPlaylist(id: string): SavedPlaylist[] {
   return updated;
 }
 
+export function createCustomPlaylist(title: string, subtitle = 'Custom Playlist'): SavedPlaylist[] {
+  const trimmed = title.trim();
+  if (!trimmed) return loadSavedPlaylists();
+  const newPlaylist: SavedPlaylist = {
+    id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: trimmed,
+    subtitle,
+    artworkGradient: 'linear-gradient(135deg, #b22400 0%, #f04823 55%, #1f2937 100%)',
+    tracks: [],
+    createdAt: Date.now(),
+    isImported: false,
+  };
+  const updated = [newPlaylist, ...loadSavedPlaylists()];
+  writeJson(KEYS.SAVED_PLAYLISTS, updated);
+  return updated;
+}
+
+export function renamePlaylist(playlistId: string, title: string): SavedPlaylist[] {
+  const trimmed = title.trim();
+  if (!trimmed) return loadSavedPlaylists();
+  const updated = loadSavedPlaylists().map((p) =>
+    p.id === playlistId ? { ...p, title: trimmed } : p,
+  );
+  writeJson(KEYS.SAVED_PLAYLISTS, updated);
+  return updated;
+}
+
+export function reorderPlaylistTrack(
+  playlistId: string,
+  fromIndex: number,
+  toIndex: number,
+): SavedPlaylist[] {
+  const updated = loadSavedPlaylists().map((p) => {
+    if (p.id !== playlistId) return p;
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= p.tracks.length ||
+      toIndex >= p.tracks.length ||
+      fromIndex === toIndex
+    ) {
+      return p;
+    }
+    const nextTracks = [...p.tracks];
+    const [moved] = nextTracks.splice(fromIndex, 1);
+    nextTracks.splice(toIndex, 0, moved);
+    return {
+      ...p,
+      tracks: nextTracks,
+      artworkUrl: p.artworkUrl || nextTracks.find((t) => t.artworkUrl)?.artworkUrl,
+    };
+  });
+  writeJson(KEYS.SAVED_PLAYLISTS, updated);
+  return updated;
+}
+
+export function addTrackToPlaylist(playlistId: string, track: MusicTrackItem): SavedPlaylist[] {
+  const key = trackIdentity(track);
+  const updated = loadSavedPlaylists().map((p) => {
+    if (p.id !== playlistId) return p;
+    if (p.tracks.some((t) => trackIdentity(t) === key)) {
+      return p;
+    }
+    const nextTracks = [...p.tracks, track];
+    return {
+      ...p,
+      tracks: nextTracks,
+      artworkUrl: p.artworkUrl || track.artworkUrl,
+    };
+  });
+  writeJson(KEYS.SAVED_PLAYLISTS, updated);
+  return updated;
+}
+
+export function removeTrackFromPlaylist(playlistId: string, trackIndex: number): SavedPlaylist[] {
+  const updated = loadSavedPlaylists().map((p) => {
+    if (p.id !== playlistId) return p;
+    if (trackIndex < 0 || trackIndex >= p.tracks.length) return p;
+    const nextTracks = p.tracks.filter((_, idx) => idx !== trackIndex);
+    return {
+      ...p,
+      tracks: nextTracks,
+    };
+  });
+  writeJson(KEYS.SAVED_PLAYLISTS, updated);
+  return updated;
+}
+
 export function loadLikedTracks(): MusicTrackItem[] {
   const list = readJson<MusicTrackItem[]>(KEYS.LIKED_TRACKS, []);
   return Array.isArray(list) ? list : [];

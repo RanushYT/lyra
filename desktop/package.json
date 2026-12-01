@@ -35,7 +35,7 @@
   },
   "build": {
     "appId": "com.lyra.app",
-    "productName": "Lyra",
+    "productName": "Lyrix",
     "directories": {
       "output": "release"
     },

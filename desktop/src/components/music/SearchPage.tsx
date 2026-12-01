@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search, X, Info, Loader2, Play } from 'lucide-react';
+import { Search, X, Info, Loader2, Play, ListPlus, ListStart } from 'lucide-react';
 import MusicCard from './MusicCard';
 import { MOCK_TRACKS } from '../../data/mockCatalog';
 import {
@@ -13,6 +13,8 @@ interface SearchPageProps {
   query: string;
   onQueryChange: (value: string) => void;
   onSelectTrack: (track: MusicTrackItem) => void;
+  onPlayNext?: (track: MusicTrackItem) => void;
+  onAddToQueue?: (track: MusicTrackItem) => void;
   onOpenSettings: () => void;
 }
 
@@ -20,6 +22,8 @@ const SearchPage: React.FC<SearchPageProps> = ({
   query,
   onQueryChange,
   onSelectTrack,
+  onPlayNext,
+  onAddToQueue,
   onOpenSettings,
 }) => {
   const [loading, setLoading] = useState(false);
@@ -109,20 +113,18 @@ const SearchPage: React.FC<SearchPageProps> = ({
           ))}
         </div>
 
-        <div className="ym-search-disclaimer">
-          <Info size={13} />
-          <span>
-            {apiConfigured
-              ? 'Connected to official YouTube Data API v3 + oEmbed URL resolver (API key secured in main process).'
-              : 'Paste any YouTube / YouTube Music URL or Video ID to play immediately, or configure a YouTube API key in '}
-            {!apiConfigured && (
+        {!apiConfigured && (
+          <div className="ym-search-disclaimer">
+            <Info size={13} />
+            <span>
+              Paste any YouTube / YouTube Music URL or Video ID to play immediately, or configure a YouTube API key in{' '}
               <button className="ym-link-btn" onClick={onOpenSettings}>
                 Settings
               </button>
-            )}
-            {!apiConfigured && ' for full keyword search.'}
-          </span>
-        </div>
+              {' for full keyword search.'}
+            </span>
+          </div>
+        )}
 
         {searchResult.error && (
           <div className="ym-search-error">{searchResult.error}</div>
@@ -187,50 +189,80 @@ const SearchPage: React.FC<SearchPageProps> = ({
           </div>
           <div className="ym-track-grid">
             {searchResult.tracks.map((track, idx) => (
-              <button
+              <div
                 key={`sr-${track.id}`}
-                className="ym-track-row"
-                onClick={() => onSelectTrack(track)}
+                className="ym-track-row ym-track-row--with-actions"
               >
-                <span className="ym-track-index">{idx + 1}</span>
-                <div
-                  className="ym-track-thumb"
-                  style={
-                    track.artworkUrl
-                      ? { backgroundImage: `url(${track.artworkUrl})`, backgroundSize: 'cover' }
-                      : { background: track.artworkGradient }
-                  }
-                />
-                <div className="ym-track-info">
-                  <div className="ym-track-title-row">
-                    <strong>{track.title}</strong>
-                    {track.isOfficial && (
-                      <span className="ym-badge-official" title="Verified Official / Topic Recording">
-                        Official
-                      </span>
-                    )}
-                    {track.versionTag && !track.isOfficial && (
-                      <span className="ym-badge-version">{track.versionTag}</span>
-                    )}
-                    {track.confidence === 'low' && (
-                      <span className="ym-badge-lowconf" title="Low match confidence — verify version before playing">
-                        Low confidence
-                      </span>
-                    )}
+                <button
+                  type="button"
+                  className="ym-track-row-playzone"
+                  onClick={() => onSelectTrack(track)}
+                >
+                  <span className="ym-track-index">{idx + 1}</span>
+                  <div
+                    className="ym-track-thumb"
+                    style={
+                      track.artworkUrl
+                        ? { backgroundImage: `url(${track.artworkUrl})`, backgroundSize: 'cover' }
+                        : { background: track.artworkGradient }
+                    }
+                  />
+                  <div className="ym-track-info">
+                    <div className="ym-track-title-row">
+                      <strong>{track.title}</strong>
+                      {track.isOfficial && (
+                        <span className="ym-badge-official" title="Verified Official / Topic Recording">
+                          Official
+                        </span>
+                      )}
+                      {track.versionTag && !track.isOfficial && (
+                        <span className="ym-badge-version">{track.versionTag}</span>
+                      )}
+                      {track.confidence === 'low' && (
+                        <span className="ym-badge-lowconf" title="Low match confidence — verify version before playing">
+                          Low confidence
+                        </span>
+                      )}
+                    </div>
+                    <span>{track.channelTitle || track.artist}</span>
                   </div>
-                  <span>{track.channelTitle || track.artist}</span>
-                </div>
-                <span className="ym-track-album">{track.album}</span>
-                <span className="ym-track-dur">
-                  {track.durationSec > 0 ? (
-                    `${Math.floor(track.durationSec / 60)}:${String(
-                      track.durationSec % 60,
-                    ).padStart(2, '0')}`
-                  ) : (
-                    <Play size={13} />
+                  <span className="ym-track-album">{track.album}</span>
+                  <span className="ym-track-dur">
+                    {track.durationSec > 0 ? (
+                      `${Math.floor(track.durationSec / 60)}:${String(
+                        track.durationSec % 60,
+                      ).padStart(2, '0')}`
+                    ) : (
+                      <Play size={13} />
+                    )}
+                  </span>
+                </button>
+
+                <div className="ym-track-queue-actions">
+                  {onPlayNext && (
+                    <button
+                      type="button"
+                      className="ym-pl-mini-btn"
+                      onClick={() => onPlayNext(track)}
+                      title="Play Next"
+                      aria-label={`Play ${track.title} next`}
+                    >
+                      <ListStart size={13} />
+                    </button>
                   )}
-                </span>
-              </button>
+                  {onAddToQueue && (
+                    <button
+                      type="button"
+                      className="ym-pl-mini-btn"
+                      onClick={() => onAddToQueue(track)}
+                      title="Add to Queue"
+                      aria-label={`Add ${track.title} to queue`}
+                    >
+                      <ListPlus size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
         </section>

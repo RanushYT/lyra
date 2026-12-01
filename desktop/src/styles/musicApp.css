@@ -3015,3 +3015,280 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ═══════════════════════════════════════════════════════════════
+   Playlist Customization (Rename, Add/Remove, Reorder)
+   ═══════════════════════════════════════════════════════════════ */
+
+.ym-pl-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ym-pl-rename-form input {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #111827;
+  background: #ffffff;
+  outline: none;
+}
+
+.ym-pl-rename-form input:focus {
+  border-color: #e13c20;
+}
+
+.ym-pl-mini-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  color: #4b5563;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.ym-pl-mini-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+  color: #111827;
+}
+
+.ym-pl-mini-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ym-pl-mini-btn.is-confirm {
+  background: #e13c20;
+  border-color: #e13c20;
+  color: #ffffff;
+}
+
+.ym-pl-mini-btn.is-danger:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.ym-pl-expanded {
+  margin-top: 10px;
+}
+
+.ym-pl-add-panel {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ym-pl-add-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ym-pl-add-tab {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  color: #4b5563;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ym-pl-add-tab.is-active {
+  background: #e13c20;
+  border-color: #e13c20;
+  color: #ffffff;
+}
+
+.ym-pl-add-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+}
+
+.ym-pl-add-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  font-size: 12.5px;
+  color: #111827;
+  background: transparent;
+}
+
+.ym-pl-add-search .ym-btn-primary {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+
+.ym-pl-add-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.ym-pl-add-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #ececee;
+}
+
+.ym-pl-add-item-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ym-pl-add-item-info strong {
+  font-size: 12.5px;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ym-pl-add-item-info span {
+  font-size: 11px;
+  color: #6b7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ym-pl-add-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(225, 60, 32, 0.3);
+  background: #fff1ee;
+  color: #e13c20;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ym-pl-add-action.is-added {
+  border-color: #d1fae5;
+  background: #ecfdf5;
+  color: #059669;
+  cursor: default;
+}
+
+.ym-pl-add-empty {
+  font-size: 12px;
+  color: #6b7280;
+  padding: 8px 4px;
+}
+
+.ym-track-row--customizable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: default;
+}
+
+.ym-pl-drag-handle {
+  color: #9ca3af;
+  cursor: grab;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ym-track-row-playzone {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.ym-pl-track-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ym-track-row--with-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+
+.ym-track-queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.ym-track-row--with-actions:hover .ym-track-queue-actions,
+.ym-track-row--with-actions:focus-within .ym-track-queue-actions {
+  opacity: 1;
+}
+
+.ym-queue-item--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ym-queue-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
