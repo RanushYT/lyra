@@ -27,6 +27,8 @@ function sanitizeSettings(raw: Partial<LyraSettings>): LyraSettings {
   merged.width = clamp(Number(merged.width) || 620, 460, 1400);
   merged.height = clamp(Number(merged.height) || 470, 140, 820);
   merged.lyricsOffsetMs = clamp(Number(merged.lyricsOffsetMs) || 0, -15000, 15000);
+  // Never store raw API keys in plaintext settings JSON (managed via encrypted SecretStore)
+  merged.youtubeApiKey = '';
   // Never start with click-through enabled unless explicitly saved?
   // Prompt: "Do not enable click-through mode by default because users need to interact with the overlay."
   if (typeof raw.clickThrough !== 'boolean') {

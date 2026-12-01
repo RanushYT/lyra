@@ -12,7 +12,8 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# Environment / local caches
+# Environment / local caches / encrypted secrets
 .env
-.env.local
+.env.*
+!.env.example
 *.local

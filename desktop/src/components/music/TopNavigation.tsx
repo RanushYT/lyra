@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Mic2, Maximize2, Radio } from 'lucide-react';
+import { Search, Mic2, Maximize2, Radio, Settings } from 'lucide-react';
 import type { MusicPageId } from '../../types/music';
 import type { PlaybackSourceId } from '../../services/playback/PlaybackSource';
 
@@ -15,6 +15,7 @@ interface TopNavigationProps {
   onSearchChange: (value: string) => void;
   onToggleOverlay: () => void;
   onOpenFullscreen: () => void;
+  onOpenSettings: () => void;
 }
 
 const TOP_TABS: Array<{ id: MusicPageId; label: string }> = [
@@ -36,6 +37,7 @@ const TopNavigation: React.FC<TopNavigationProps> = ({
   onSearchChange,
   onToggleOverlay,
   onOpenFullscreen,
+  onOpenSettings,
 }) => {
   return (
     <header className="ym-topbar">
@@ -103,6 +105,15 @@ const TopNavigation: React.FC<TopNavigationProps> = ({
           aria-label="Open Full-Screen Lyrics Player"
         >
           <Maximize2 size={15} />
+        </button>
+
+        <button
+          className={`ym-top-icon-btn ${activePage === 'settings' ? 'is-active' : ''}`}
+          onClick={onOpenSettings}
+          title="Settings"
+          aria-label="Settings"
+        >
+          <Settings size={15} />
         </button>
       </div>
     </header>

@@ -98,7 +98,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       <div className="ym-sidebar-bottom">
         <button
-          className="ym-nav-item"
+          className={`ym-nav-item ${activePage === 'settings' ? 'is-active' : ''}`}
           onClick={onOpenSettings}
           title={collapsed ? 'Settings' : undefined}
         >

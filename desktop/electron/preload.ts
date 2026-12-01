@@ -77,6 +77,17 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   fetchYouTubePlaylist: (playlistId: string) =>
     ipcRenderer.invoke('lyra:fetch-yt-playlist', playlistId),
 
+  /** Search YouTube music via secure main-process API key */
+  searchYouTube: (query: string) =>
+    ipcRenderer.invoke('lyra:youtube-search', query),
+
+  /** Check whether a YouTube API key is configured (never returns raw key) */
+  getApiKeyStatus: () => ipcRenderer.invoke('lyra:get-api-key-status'),
+
+  /** Store or clear an encrypted custom YouTube API key via OS safeStorage */
+  setYouTubeApiKey: (rawKey: string) =>
+    ipcRenderer.invoke('lyra:set-youtube-api-key', rawKey),
+
   /** Sync built-in YouTube IFrame playback with LyricsManager and Overlay */
   syncBuiltinPlayback: (payload: Omit<PlaybackPayload, 'type' | 'receivedAt'> | null) =>
     ipcRenderer.invoke('lyra:sync-builtin-playback', payload),

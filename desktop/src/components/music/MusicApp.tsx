@@ -7,6 +7,7 @@ import ExplorePage from './ExplorePage';
 import SearchPage from './SearchPage';
 import LibraryPage from './LibraryPage';
 import NowPlayingBar from './NowPlayingBar';
+import SettingsWindow from '../SettingsWindow';
 import { MOCK_TRACKS } from '../../data/mockCatalog';
 import { usePlaybackManager } from '../../hooks/usePlaybackManager';
 import { useSettings } from '../../hooks/useSettings';
@@ -76,7 +77,7 @@ const MusicApp: React.FC = () => {
     dismissError,
   } = usePlaybackManager();
 
-  const { settings, updateSettings, openSettings } = useSettings();
+  const { settings, updateSettings } = useSettings();
 
   const initialUi = useMemo(() => loadUiPrefs(), []);
   const [activePage, setActivePage] = useState<MusicPageId>(initialUi.activePage);
@@ -132,7 +133,7 @@ const MusicApp: React.FC = () => {
   };
 
   const handleImportPlaylist = async (url: string) => {
-    const imported = await importYouTubePlaylist(url, settings.youtubeApiKey);
+    const imported = await importYouTubePlaylist(url);
     setSavedPlaylists(savePlaylist(imported));
   };
 
@@ -185,7 +186,7 @@ const MusicApp: React.FC = () => {
           collapsed={sidebarCollapsed}
           onSelectPage={setActivePage}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          onOpenSettings={openSettings}
+          onOpenSettings={() => setActivePage('settings')}
         />
 
         <div className="ym-workspace">
@@ -201,6 +202,7 @@ const MusicApp: React.FC = () => {
             onSearchChange={setSearchQuery}
             onToggleOverlay={() => updateSettings({ visible: !settings.visible })}
             onOpenFullscreen={() => void window.lyraAPI?.toggleFullscreen(true)}
+            onOpenSettings={() => setActivePage('settings')}
           />
 
           <main className="ym-scroll-area">
@@ -226,10 +228,9 @@ const MusicApp: React.FC = () => {
             {activePage === 'search' && (
               <SearchPage
                 query={searchQuery}
-                youtubeApiKey={settings.youtubeApiKey}
                 onQueryChange={setSearchQuery}
                 onSelectTrack={handlePlayTrack}
-                onOpenSettings={openSettings}
+                onOpenSettings={() => setActivePage('settings')}
               />
             )}
             {(activePage === 'library' ||
@@ -249,6 +250,7 @@ const MusicApp: React.FC = () => {
                 onToggleFollowArtist={handleToggleFollowArtist}
               />
             )}
+            {activePage === 'settings' && <SettingsWindow embedded />}
           </main>
         </div>
 

@@ -18,6 +18,7 @@ import { LyricsCache } from '../src/services/lyrics/lyricsCache';
 import { LyricsManager } from '../src/services/lyrics/LyricsManager';
 import type { LyricsData, LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
 import { SettingsStore } from './settingsStore';
+import { SecretStore, loadEnvFile } from './secretStore';
 import { LyraTrayManager } from './tray';
 import type {
   DisplayMode,
@@ -38,6 +39,7 @@ let lastChromePlayback: PlaybackPayload | null = null;
 let builtinPlayback: PlaybackPayload | null = null;
 let lyricsManager: LyricsManager | null = null;
 let settingsStore: SettingsStore | null = null;
+let secretStore: SecretStore | null = null;
 let trayManager: LyraTrayManager | null = null;
 let isApplyingBounds = false;
 let moveDebounceTimer: NodeJS.Timeout | null = null;
@@ -734,6 +736,124 @@ ipcMain.handle('lyra:fetch-yt-playlist', async (_event, playlistId: string) => {
   }
   const cleanId = playlistId.trim();
   const playlistUrl = `https://www.youtube.com/playlist?list=${encodeURIComponent(cleanId)}`;
+  const apiKey = secretStore?.getYouTubeApiKey() || '';
+
+  if (apiKey) {
+    try {
+      const metaParams = new URLSearchParams({
+        part: 'snippet',
+        id: cleanId,
+        key: apiKey,
+      });
+      const itemsParams = new URLSearchParams({
+        part: 'snippet,contentDetails',
+        playlistId: cleanId,
+        maxResults: '50',
+        key: apiKey,
+      });
+      const [metaRes, itemsRes] = await Promise.all([
+        fetch(`${YT_DATA_API_BASE}/playlists?${metaParams.toString()}`),
+        fetch(`${YT_DATA_API_BASE}/playlistItems?${itemsParams.toString()}`),
+      ]);
+      if (itemsRes.ok) {
+        const metaJson = metaRes.ok
+          ? ((await metaRes.json()) as {
+              items?: Array<{
+                snippet?: {
+                  title?: string;
+                  channelTitle?: string;
+                  thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+                };
+              }>;
+            })
+          : { items: [] };
+        const itemsJson = (await itemsRes.json()) as {
+          items?: Array<{
+            snippet?: {
+              title?: string;
+              videoOwnerChannelTitle?: string;
+              thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+              resourceId?: { videoId?: string };
+            };
+            contentDetails?: { videoId?: string };
+          }>;
+        };
+
+        const plSnippet = metaJson.items?.[0]?.snippet;
+        const plTitle = plSnippet?.title?.trim() || 'Imported YouTube Playlist';
+        const plAuthor = plSnippet?.channelTitle?.trim();
+        const rawItems = itemsJson.items ?? [];
+        const videoIds = rawItems
+          .map((i) => i.contentDetails?.videoId || i.snippet?.resourceId?.videoId)
+          .filter((id): id is string => Boolean(id));
+
+        const durationMap = new Map<string, number>();
+        if (videoIds.length > 0) {
+          try {
+            const vidParams = new URLSearchParams({
+              part: 'contentDetails',
+              id: videoIds.slice(0, 50).join(','),
+              key: apiKey,
+            });
+            const vidRes = await fetch(`${YT_DATA_API_BASE}/videos?${vidParams.toString()}`);
+            if (vidRes.ok) {
+              const vidJson = (await vidRes.json()) as {
+                items?: Array<{ id?: string; contentDetails?: { duration?: string } }>;
+              };
+              for (const v of vidJson.items ?? []) {
+                if (v.id && v.contentDetails?.duration) {
+                  durationMap.set(v.id, parseIsoDurationSec(v.contentDetails.duration));
+                }
+              }
+            }
+          } catch {
+            // Optional duration enrichment
+          }
+        }
+
+        const apiTracks = rawItems
+          .map((item) => {
+            const vid = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId;
+            const title = item.snippet?.title?.trim();
+            if (!vid || !title || title === 'Deleted video' || title === 'Private video') {
+              return null;
+            }
+            const artist = (item.snippet?.videoOwnerChannelTitle || plAuthor || 'YouTube')
+              .replace(/\s*-\s*Topic$/i, '')
+              .trim();
+            const artworkUrl =
+              item.snippet?.thumbnails?.high?.url ||
+              item.snippet?.thumbnails?.medium?.url ||
+              `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+            return {
+              id: `yt-${vid}`,
+              videoId: vid,
+              title,
+              artist,
+              album: plTitle,
+              durationSec: durationMap.get(vid) ?? 0,
+              artworkUrl,
+            };
+          })
+          .filter((t): t is NonNullable<typeof t> => t !== null);
+
+        if (apiTracks.length > 0) {
+          return {
+            playlistId: cleanId,
+            title: plTitle,
+            subtitle: plAuthor ? `By ${plAuthor}` : 'YouTube Playlist',
+            artworkUrl:
+              plSnippet?.thumbnails?.high?.url ||
+              plSnippet?.thumbnails?.medium?.url ||
+              apiTracks[0]?.artworkUrl,
+            tracks: apiTracks,
+          };
+        }
+      }
+    } catch {
+      // Fall through to public resolver
+    }
+  }
 
   let oembedTitle = '';
   let oembedAuthor = '';
@@ -818,8 +938,121 @@ ipcMain.handle('lyra:fetch-yt-playlist', async (_event, playlistId: string) => {
   };
 });
 
+const YT_DATA_API_BASE = 'https://www.googleapis.com/youtube/v3';
+
+function parseIsoDurationSec(iso: string): number {
+  const match = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!match) return 0;
+  const h = parseInt(match[1] || '0', 10);
+  const m = parseInt(match[2] || '0', 10);
+  const s = parseInt(match[3] || '0', 10);
+  return h * 3600 + m * 60 + s;
+}
+
+ipcMain.handle('lyra:get-api-key-status', () => {
+  return secretStore?.getStatus() ?? { configured: false, source: 'none' as const };
+});
+
+ipcMain.handle('lyra:set-youtube-api-key', (_event, rawKey: string) => {
+  if (!secretStore || typeof rawKey !== 'string') {
+    return { configured: false, source: 'none' as const };
+  }
+  return secretStore.setCustomYouTubeApiKey(rawKey);
+});
+
+ipcMain.handle('lyra:youtube-search', async (_event, query: string) => {
+  const apiKey = secretStore?.getYouTubeApiKey() || '';
+  if (!apiKey) {
+    throw new Error('NO_API_KEY');
+  }
+  if (typeof query !== 'string' || !query.trim()) {
+    return [];
+  }
+
+  const searchParams = new URLSearchParams({
+    part: 'snippet',
+    type: 'video',
+    videoCategoryId: '10',
+    maxResults: '15',
+    q: query.trim(),
+    key: apiKey,
+  });
+
+  const searchRes = await fetch(`${YT_DATA_API_BASE}/search?${searchParams.toString()}`);
+  if (!searchRes.ok) {
+    const errBody = (await searchRes.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    throw new Error(errBody.error?.message || `YouTube API error (${searchRes.status})`);
+  }
+
+  const searchJson = (await searchRes.json()) as {
+    items?: Array<{
+      id?: { videoId?: string };
+      snippet?: {
+        title?: string;
+        channelTitle?: string;
+        thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+      };
+    }>;
+  };
+
+  const items = searchJson.items ?? [];
+  const videoIds = items
+    .map((i) => i.id?.videoId)
+    .filter((id): id is string => Boolean(id));
+
+  if (videoIds.length === 0) return [];
+
+  const durationMap = new Map<string, number>();
+  try {
+    const vidParams = new URLSearchParams({
+      part: 'contentDetails',
+      id: videoIds.join(','),
+      key: apiKey,
+    });
+    const vidRes = await fetch(`${YT_DATA_API_BASE}/videos?${vidParams.toString()}`);
+    if (vidRes.ok) {
+      const vidJson = (await vidRes.json()) as {
+        items?: Array<{ id?: string; contentDetails?: { duration?: string } }>;
+      };
+      for (const v of vidJson.items ?? []) {
+        if (v.id && v.contentDetails?.duration) {
+          durationMap.set(v.id, parseIsoDurationSec(v.contentDetails.duration));
+        }
+      }
+    }
+  } catch {
+    // Duration enrichment optional
+  }
+
+  return items
+    .filter((i) => Boolean(i.id?.videoId))
+    .map((i) => {
+      const vid = i.id!.videoId!;
+      const rawTitle = i.snippet?.title || 'Untitled';
+      const channel = (i.snippet?.channelTitle || 'YouTube').replace(/\s*-\s*Topic$/i, '');
+      const thumb =
+        i.snippet?.thumbnails?.high?.url ||
+        i.snippet?.thumbnails?.medium?.url ||
+        `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+
+      return {
+        id: `yt-${vid}`,
+        videoId: vid,
+        title: rawTitle,
+        artist: channel,
+        album: 'YouTube Music',
+        durationSec: durationMap.get(vid) ?? 0,
+        artworkUrl: thumb,
+      };
+    });
+});
+
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
+  loadEnvFile([app.getAppPath(), process.cwd(), process.resourcesPath]);
+  secretStore = new SecretStore(path.join(userDataDir, 'lyra-secrets.bin'));
   settingsStore = new SettingsStore(path.join(userDataDir, 'lyra-settings.json'));
 
   const cachePath = path.join(userDataDir, 'lyra-lyrics-cache.json');

@@ -58,6 +58,25 @@ declare global {
         artworkUrl?: string;
       }>;
     }>;
+    searchYouTube: (query: string) => Promise<
+      Array<{
+        id: string;
+        videoId: string;
+        title: string;
+        artist: string;
+        album: string;
+        durationSec: number;
+        artworkUrl?: string;
+      }>
+    >;
+    getApiKeyStatus: () => Promise<{
+      configured: boolean;
+      source: 'custom' | 'env' | 'none';
+    }>;
+    setYouTubeApiKey: (rawKey: string) => Promise<{
+      configured: boolean;
+      source: 'custom' | 'env' | 'none';
+    }>;
     syncBuiltinPlayback: (
       payload: Omit<LivePlaybackPayload, 'type' | 'receivedAt'> | null,
     ) => Promise<boolean>;

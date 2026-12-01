@@ -4,7 +4,8 @@ export type MusicPageId =
   | 'search'
   | 'library'
   | 'playlists'
-  | 'recent';
+  | 'recent'
+  | 'settings';
 
 export type LibraryTab =
   | 'liked'

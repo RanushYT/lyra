@@ -1,27 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sliders,
   Type,
   Palette,
-  Monitor,
-  Keyboard,
+  Settings2,
   RotateCcw,
   Music2,
-  Eye,
-  EyeOff,
-  Lock,
-  Unlock,
+  Maximize2,
+  ShieldCheck,
+  KeyRound,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useSettings } from '../hooks/useSettings';
-import type {
-  AnimationStyle,
-  BackgroundMode,
-  DisplayMode,
-  PositionPreset,
-  TextAlign,
-} from '../types/settings';
+import type { AnimationStyle, TextAlign } from '../types/settings';
 
-type SettingsTab = 'display' | 'typography' | 'colors' | 'position' | 'controls';
+type SettingsTab = 'display' | 'typography' | 'colors' | 'system';
+type FullscreenLyricMode = 'standard' | 'kinetic' | 'focus' | 'poster';
+
+const FULLSCREEN_MODE_KEY = 'lyra:fullscreen:lyric_mode:v1';
 
 const FONT_OPTIONS = [
   { label: 'Figtree (Breeze Default)', value: "'Figtree', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif" },
@@ -41,28 +38,73 @@ const ANIMATION_OPTIONS: Array<{ id: AnimationStyle; label: string; desc: string
   { id: 'none', label: 'Disabled', desc: 'Instant switching with zero animation' },
 ];
 
-const BACKGROUND_OPTIONS: Array<{ id: BackgroundMode; label: string }> = [
-  { id: 'glassmorphism', label: 'Glassmorphism' },
-  { id: 'transparent', label: 'Transparent' },
-  { id: 'dark_solid', label: 'Dark Solid' },
-  { id: 'light_solid', label: 'Light Solid' },
-  { id: 'custom', label: 'Custom Color' },
+const FULLSCREEN_MODE_OPTIONS: Array<{
+  id: FullscreenLyricMode;
+  title: string;
+  desc: string;
+}> = [
+  { id: 'standard', title: 'Standard', desc: 'Album cover on left with synced lyrics list' },
+  { id: 'kinetic', title: 'Kinetic Pop', desc: 'Floating lyric cloud around active phrase' },
+  { id: 'focus', title: 'Focus Word', desc: 'Centered spotlight with subtle line previews' },
+  { id: 'poster', title: 'Kinetic Poster', desc: 'Bold stacked typography with calm upcoming lines' },
 ];
 
-const SettingsWindow: React.FC = () => {
-  const { settings, monitors, updateSettings, resetSettings } = useSettings();
+interface SettingsWindowProps {
+  embedded?: boolean;
+}
+
+const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => {
+  const { settings, updateSettings, resetSettings } = useSettings();
   const [activeTab, setActiveTab] = useState<SettingsTab>('display');
+  const [fullscreenMode, setFullscreenMode] = useState<FullscreenLyricMode>(() => {
+    try {
+      const saved = localStorage.getItem(FULLSCREEN_MODE_KEY);
+      if (
+        saved === 'standard' ||
+        saved === 'kinetic' ||
+        saved === 'focus' ||
+        saved === 'poster'
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'standard';
+  });
+  const [apiKeyStatus, setApiKeyStatus] = useState<{
+    configured: boolean;
+    source: 'custom' | 'env' | 'none';
+  }>({ configured: false, source: 'none' });
+  const [customApiKeyDraft, setCustomApiKeyDraft] = useState('');
+  const [showApiOverride, setShowApiOverride] = useState(false);
+
+  useEffect(() => {
+    void window.lyraAPI?.getApiKeyStatus().then((status) => {
+      if (status) setApiKeyStatus(status);
+    });
+  }, []);
+
+  const handleSelectFullscreenMode = (mode: FullscreenLyricMode) => {
+    setFullscreenMode(mode);
+    try {
+      localStorage.setItem(FULLSCREEN_MODE_KEY, mode);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: 'display', label: 'Display & Motion', icon: <Sliders size={15} /> },
+    { id: 'display', label: 'Full-Screen & Motion', icon: <Sliders size={15} /> },
     { id: 'typography', label: 'Typography', icon: <Type size={15} /> },
     { id: 'colors', label: 'Colors & Theme', icon: <Palette size={15} /> },
-    { id: 'position', label: 'Position & Monitors', icon: <Monitor size={15} /> },
-    { id: 'controls', label: 'Shortcuts & System', icon: <Keyboard size={15} /> },
+    { id: 'system', label: 'API & System', icon: <Settings2 size={15} /> },
   ];
 
+  const isDarkTheme = settings.backgroundMode === 'dark_solid';
+
   return (
-    <div className="settings-shell">
+    <div className={`settings-shell ${embedded ? 'is-embedded' : ''}`}>
       {/* Sidebar */}
       <aside className="settings-sidebar">
         <div className="settings-brand">
@@ -86,17 +128,10 @@ const SettingsWindow: React.FC = () => {
         <div className="settings-sidebar-footer">
           <button
             className="settings-quick-btn"
-            onClick={() => updateSettings({ visible: !settings.visible })}
+            onClick={() => void window.lyraAPI?.toggleFullscreen(true)}
           >
-            {settings.visible ? <EyeOff size={13} /> : <Eye size={13} />}
-            <span>{settings.visible ? 'Hide Overlay' : 'Show Overlay'}</span>
-          </button>
-          <button
-            className="settings-quick-btn"
-            onClick={() => updateSettings({ locked: !settings.locked })}
-          >
-            {settings.locked ? <Unlock size={13} /> : <Lock size={13} />}
-            <span>{settings.locked ? 'Unlock Position' : 'Lock Position'}</span>
+            <Maximize2 size={13} />
+            <span>Open Full-Screen Player</span>
           </button>
           <button className="settings-reset-btn" onClick={resetSettings}>
             <RotateCcw size={13} />
@@ -109,31 +144,32 @@ const SettingsWindow: React.FC = () => {
       <main className="settings-content">
         {activeTab === 'display' && (
           <section className="settings-section">
-            <h2>Display Mode</h2>
-            <p className="settings-desc">Choose how lyrics are laid out in the floating overlay.</p>
-            <div className="settings-card-grid">
-              {(
-                [
-                  { id: 'compact', title: 'Compact', desc: 'Single active line, minimal footprint' },
-                  { id: 'expanded', title: 'Expanded', desc: 'Previous, current, and next lyric lines' },
-                  { id: 'karaoke', title: 'Karaoke', desc: 'Large centered word-by-word highlight' },
-                ] as Array<{ id: DisplayMode; title: string; desc: string }>
-              ).map((m) => (
+            <h2>Full-Screen Lyric Style</h2>
+            <p className="settings-desc">
+              Choose how lyrics are presented in the Full-Screen Player.
+            </p>
+            <div className="settings-card-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+              {FULLSCREEN_MODE_OPTIONS.map((m) => (
                 <button
                   key={m.id}
                   className={`settings-choice-card ${
-                    settings.displayMode === m.id ? 'is-selected' : ''
+                    fullscreenMode === m.id ? 'is-selected' : ''
                   }`}
-                  onClick={() => updateSettings({ displayMode: m.id })}
+                  onClick={() => handleSelectFullscreenMode(m.id)}
                 >
-                  <strong>{m.title}</strong>
+                  <div className="settings-choice-head">
+                    <strong>{m.title}</strong>
+                    {fullscreenMode === m.id && <span className="settings-choice-dot" />}
+                  </div>
                   <span>{m.desc}</span>
                 </button>
               ))}
             </div>
 
-            <h2>Animation Style</h2>
-            <p className="settings-desc">Select word highlight motion (playback timestamps remain source of truth).</p>
+            <h2>Word Animation Style</h2>
+            <p className="settings-desc">
+              Select word highlight motion (playback timestamps remain source of truth).
+            </p>
             <div className="settings-list">
               {ANIMATION_OPTIONS.map((anim) => (
                 <button
@@ -170,37 +206,15 @@ const SettingsWindow: React.FC = () => {
                 onChange={(e) => updateSettings({ lyricsOffsetMs: Number(e.target.value) })}
               />
             </div>
-
-            <h2>Overlay Dimensions</h2>
-            <div className="settings-field">
-              <label>Width: {settings.width} px</label>
-              <input
-                type="range"
-                min={520}
-                max={1400}
-                step={10}
-                value={settings.width}
-                onChange={(e) => updateSettings({ width: Number(e.target.value) })}
-              />
-            </div>
-            <div className="settings-field">
-              <label>Height: {settings.height} px</label>
-              <input
-                type="range"
-                min={130}
-                max={440}
-                step={10}
-                value={settings.height}
-                onChange={(e) => updateSettings({ height: Number(e.target.value) })}
-              />
-            </div>
           </section>
         )}
 
         {activeTab === 'typography' && (
           <section className="settings-section">
             <h2>Typography</h2>
-            <p className="settings-desc">Customize font family, scale, spacing, and alignment.</p>
+            <p className="settings-desc">
+              Customize font family, scale, spacing, and alignment for Full-Screen Lyrics.
+            </p>
 
             <div className="settings-field">
               <label>Font Family</label>
@@ -271,46 +285,27 @@ const SettingsWindow: React.FC = () => {
 
         {activeTab === 'colors' && (
           <section className="settings-section">
-            <h2>Background & Surface</h2>
-            <p className="settings-desc">Configure backdrop style, opacity, and glass blur.</p>
+            <h2>Full-Screen Appearance</h2>
+            <p className="settings-desc">
+              Switch between Light Breeze and Dark Studio backgrounds in Full-Screen mode.
+            </p>
 
-            <div className="settings-segmented settings-segmented--wrap">
-              {BACKGROUND_OPTIONS.map((bg) => (
-                <button
-                  key={bg.id}
-                  className={settings.backgroundMode === bg.id ? 'is-selected' : ''}
-                  onClick={() => updateSettings({ backgroundMode: bg.id })}
-                >
-                  {bg.label}
-                </button>
-              ))}
+            <div className="settings-segmented">
+              <button
+                className={!isDarkTheme ? 'is-selected' : ''}
+                onClick={() => updateSettings({ backgroundMode: 'light_solid' })}
+              >
+                Light Breeze
+              </button>
+              <button
+                className={isDarkTheme ? 'is-selected' : ''}
+                onClick={() => updateSettings({ backgroundMode: 'dark_solid' })}
+              >
+                Dark Studio
+              </button>
             </div>
 
-            <div className="settings-field">
-              <label>Opacity: {Math.round(settings.opacity * 100)}%</label>
-              <input
-                type="range"
-                min={0.2}
-                max={1}
-                step={0.02}
-                value={settings.opacity}
-                onChange={(e) => updateSettings({ opacity: Number(e.target.value) })}
-              />
-            </div>
-
-            <div className="settings-field">
-              <label>Background Blur: {settings.blur} px</label>
-              <input
-                type="range"
-                min={0}
-                max={40}
-                step={2}
-                value={settings.blur}
-                onChange={(e) => updateSettings({ blur: Number(e.target.value) })}
-              />
-            </div>
-
-            <h2>Colors</h2>
+            <h2>Lyric Colors</h2>
             <div className="settings-color-grid">
               <label className="settings-color-item">
                 <span>Active Word</span>
@@ -336,14 +331,6 @@ const SettingsWindow: React.FC = () => {
                   onChange={(e) => updateSettings({ accentColor: e.target.value })}
                 />
               </label>
-              <label className="settings-color-item">
-                <span>Background Base</span>
-                <input
-                  type="color"
-                  value={settings.backgroundColor}
-                  onChange={(e) => updateSettings({ backgroundColor: e.target.value })}
-                />
-              </label>
             </div>
 
             <label className="settings-toggle">
@@ -357,144 +344,95 @@ const SettingsWindow: React.FC = () => {
           </section>
         )}
 
-        {activeTab === 'position' && (
+        {activeTab === 'system' && (
           <section className="settings-section">
-            <h2>Monitor Selection</h2>
-            <p className="settings-desc">Choose which connected display hosts the lyrics overlay.</p>
+            <h2>YouTube Data API v3</h2>
+            <p className="settings-desc">
+              Keys are stored strictly in the Electron main process (via .env or Windows DPAPI encryption) and never exposed to the renderer.
+            </p>
+            <div className="settings-api-card">
+              <div className="settings-api-header">
+                <div className="settings-api-status-left">
+                  <div className={`settings-api-icon ${apiKeyStatus.configured ? 'is-ok' : ''}`}>
+                    <ShieldCheck size={18} />
+                  </div>
+                  <div>
+                    <strong>
+                      {apiKeyStatus.source === 'custom'
+                        ? 'Custom Encrypted Key'
+                        : apiKeyStatus.source === 'env'
+                          ? 'Built-in Studio Key'
+                          : 'No API Key Configured'}
+                    </strong>
+                    <span>
+                      {apiKeyStatus.configured
+                        ? 'Encrypted & secured in main process'
+                        : 'Optional — add a key for full keyword search'}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="settings-list">
-              {monitors.map((m) => {
-                const isSelected =
-                  settings.selectedMonitorId === m.id ||
-                  (settings.selectedMonitorId === null && m.isPrimary);
-                return (
+                <div className="settings-api-actions">
+                  {apiKeyStatus.configured && (
+                    <span className="settings-api-badge">ACTIVE</span>
+                  )}
                   <button
-                    key={m.id}
-                    className={`settings-list-row ${isSelected ? 'is-selected' : ''}`}
-                    onClick={() => updateSettings({ selectedMonitorId: m.id })}
+                    type="button"
+                    className="settings-api-toggle-btn"
+                    onClick={() => setShowApiOverride((v) => !v)}
                   >
-                    <div>
-                      <strong>{m.label}</strong>
-                      <span>
-                        Origin ({m.bounds.x}, {m.bounds.y})
-                      </span>
-                    </div>
-                    <span className="settings-radio-dot" />
+                    <KeyRound size={13} />
+                    <span>{showApiOverride ? 'Cancel' : 'Change Key'}</span>
+                    {showApiOverride ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              </div>
 
-            <h2>Position Preset</h2>
-            <div className="settings-segmented">
-              {(['top', 'center', 'bottom', 'custom'] as PositionPreset[]).map((pos) => (
-                <button
-                  key={pos}
-                  className={settings.positionPreset === pos ? 'is-selected' : ''}
-                  onClick={() => updateSettings({ positionPreset: pos })}
-                >
-                  {pos.charAt(0).toUpperCase() + pos.slice(1)}
-                </button>
-              ))}
-            </div>
-
-            <h2>Window Behavior</h2>
-            <label className="settings-toggle">
-              <input
-                type="checkbox"
-                checked={settings.alwaysOnTop}
-                onChange={(e) => updateSettings({ alwaysOnTop: e.target.checked })}
-              />
-              <span>Always on top of other windows</span>
-            </label>
-            <label className="settings-toggle">
-              <input
-                type="checkbox"
-                checked={settings.locked}
-                onChange={(e) => updateSettings({ locked: e.target.checked })}
-              />
-              <span>Lock overlay position and size</span>
-            </label>
-            <label className="settings-toggle">
-              <input
-                type="checkbox"
-                checked={settings.clickThrough}
-                onChange={(e) => updateSettings({ clickThrough: e.target.checked })}
-              />
-              <span>Click-through mode (mouse passes through overlay; disable via Tray)</span>
-            </label>
-          </section>
-        )}
-
-        {activeTab === 'controls' && (
-          <section className="settings-section">
-            <h2>Global Keyboard Shortcuts</h2>
-            <p className="settings-desc">
-              Use Electron accelerator format (e.g. CommandOrControl+Shift+L).
-            </p>
-
-            <div className="settings-field">
-              <label>Show / Hide Lyrics</label>
-              <input
-                type="text"
-                value={settings.shortcuts.toggleVisibility}
-                onChange={(e) =>
-                  updateSettings({
-                    shortcuts: { ...settings.shortcuts, toggleVisibility: e.target.value },
-                  })
-                }
-              />
-            </div>
-
-            <div className="settings-field">
-              <label>Lock / Unlock Overlay</label>
-              <input
-                type="text"
-                value={settings.shortcuts.toggleLock}
-                onChange={(e) =>
-                  updateSettings({
-                    shortcuts: { ...settings.shortcuts, toggleLock: e.target.value },
-                  })
-                }
-              />
-            </div>
-
-            <div className="settings-field">
-              <label>Cycle Display Mode</label>
-              <input
-                type="text"
-                value={settings.shortcuts.cycleMode}
-                onChange={(e) =>
-                  updateSettings({
-                    shortcuts: { ...settings.shortcuts, cycleMode: e.target.value },
-                  })
-                }
-              />
-            </div>
-
-            <h2>YouTube Data API v3 (Optional)</h2>
-            <p className="settings-desc">
-              Add your YouTube Data API v3 key to enable full keyword search inside Lyra Music.
-            </p>
-            <div className="settings-field">
-              <label>YouTube API Key</label>
-              <input
-                type="text"
-                placeholder="AIza..."
-                value={settings.youtubeApiKey || ''}
-                onChange={(e) => updateSettings({ youtubeApiKey: e.target.value.trim() })}
-              />
+              {showApiOverride && (
+                <div className="settings-api-expand">
+                  <div className="settings-api-input-row">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      placeholder="Paste YouTube Data API v3 key (AIza...)..."
+                      value={customApiKeyDraft}
+                      onChange={(e) => setCustomApiKeyDraft(e.target.value)}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className="settings-api-save-btn"
+                      disabled={!customApiKeyDraft.trim()}
+                      onClick={async () => {
+                        if (!window.lyraAPI?.setYouTubeApiKey) return;
+                        const next = await window.lyraAPI.setYouTubeApiKey(customApiKeyDraft.trim());
+                        setApiKeyStatus(next);
+                        setCustomApiKeyDraft('');
+                        setShowApiOverride(false);
+                      }}
+                    >
+                      Save Key
+                    </button>
+                    {apiKeyStatus.source === 'custom' && (
+                      <button
+                        type="button"
+                        className="settings-reset-btn"
+                        onClick={async () => {
+                          if (!window.lyraAPI?.setYouTubeApiKey) return;
+                          const next = await window.lyraAPI.setYouTubeApiKey('');
+                          setApiKeyStatus(next);
+                          setShowApiOverride(false);
+                        }}
+                      >
+                        Reset to Built-in
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             <h2>System Integration</h2>
-            <label className="settings-toggle">
-              <input
-                type="checkbox"
-                checked={settings.minimizeToTray}
-                onChange={(e) => updateSettings({ minimizeToTray: e.target.checked })}
-              />
-              <span>Minimize to system tray when hiding overlay</span>
-            </label>
             <label className="settings-toggle">
               <input
                 type="checkbox"

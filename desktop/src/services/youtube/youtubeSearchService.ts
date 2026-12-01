@@ -205,7 +205,6 @@ export interface UnifiedSearchResult {
  */
 export async function searchPlayableMusic(
   query: string,
-  youtubeApiKey?: string,
 ): Promise<UnifiedSearchResult> {
   const trimmed = query.trim();
   if (!trimmed) {
@@ -224,16 +223,28 @@ export async function searchPlayableMusic(
     }
   }
 
-  if (youtubeApiKey && youtubeApiKey.trim()) {
+  if (typeof window !== 'undefined' && window.lyraAPI?.searchYouTube) {
     try {
-      const tracks = await searchYouTubeDataApi(trimmed, youtubeApiKey.trim());
+      const items = await window.lyraAPI.searchYouTube(trimmed);
+      const tracks: MusicTrackItem[] = items.map((i) => ({
+        id: i.id,
+        videoId: i.videoId,
+        title: i.title,
+        artist: i.artist,
+        album: i.album,
+        durationSec: i.durationSec,
+        artworkUrl: i.artworkUrl,
+        artworkGradient: 'linear-gradient(135deg, #18181b 0%, #e13c20 100%)',
+        accentHex: '#e13c20',
+      }));
       return { tracks, mode: 'youtube_api' };
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'YouTube API search failed';
       const fallback = searchMockCatalog(trimmed).songs;
       return {
         tracks: fallback,
         mode: 'local_catalog',
-        error: err instanceof Error ? err.message : 'YouTube API search failed',
+        error: msg === 'NO_API_KEY' ? undefined : msg,
       };
     }
   }
@@ -256,10 +267,7 @@ const PLAYLIST_GRADIENTS = [
  * Uses YouTube Data API v3 when an API key is provided, and falls back to the
  * Electron main-process public playlist resolver when no API key is configured.
  */
-export async function importYouTubePlaylist(
-  input: string,
-  youtubeApiKey?: string,
-): Promise<SavedPlaylist> {
+export async function importYouTubePlaylist(input: string): Promise<SavedPlaylist> {
   const playlistId = extractYouTubePlaylistId(input);
   if (!playlistId) {
     throw new Error('Please paste a valid YouTube or YouTube Music playlist link (with ?list=...).');
@@ -268,132 +276,6 @@ export async function importYouTubePlaylist(
   const gradient = PLAYLIST_GRADIENTS[playlistId.length % PLAYLIST_GRADIENTS.length];
   const sourceUrl = `https://www.youtube.com/playlist?list=${playlistId}`;
 
-  if (youtubeApiKey && youtubeApiKey.trim()) {
-    const apiKey = youtubeApiKey.trim();
-    const metaParams = new URLSearchParams({
-      part: 'snippet',
-      id: playlistId,
-      key: apiKey,
-    });
-    const itemsParams = new URLSearchParams({
-      part: 'snippet,contentDetails',
-      playlistId,
-      maxResults: '50',
-      key: apiKey,
-    });
-
-    const [metaRes, itemsRes] = await Promise.all([
-      fetch(`${YT_DATA_API_BASE}/playlists?${metaParams.toString()}`),
-      fetch(`${YT_DATA_API_BASE}/playlistItems?${itemsParams.toString()}`),
-    ]);
-
-    if (itemsRes.ok) {
-      const metaJson = metaRes.ok
-        ? ((await metaRes.json()) as {
-            items?: Array<{
-              snippet?: {
-                title?: string;
-                channelTitle?: string;
-                thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
-              };
-            }>;
-          })
-        : { items: [] };
-
-      const itemsJson = (await itemsRes.json()) as {
-        items?: Array<{
-          snippet?: {
-            title?: string;
-            videoOwnerChannelTitle?: string;
-            thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
-            resourceId?: { videoId?: string };
-          };
-          contentDetails?: { videoId?: string };
-        }>;
-      };
-
-      const plSnippet = metaJson.items?.[0]?.snippet;
-      const plTitle = plSnippet?.title?.trim() || 'Imported YouTube Playlist';
-      const plAuthor = plSnippet?.channelTitle?.trim();
-
-      const rawItems = itemsJson.items ?? [];
-      const videoIds = rawItems
-        .map((i) => i.contentDetails?.videoId || i.snippet?.resourceId?.videoId)
-        .filter((id): id is string => Boolean(id));
-
-      const durationMap = new Map<string, number>();
-      if (videoIds.length > 0) {
-        try {
-          const vidParams = new URLSearchParams({
-            part: 'contentDetails',
-            id: videoIds.slice(0, 50).join(','),
-            key: apiKey,
-          });
-          const vidRes = await fetch(`${YT_DATA_API_BASE}/videos?${vidParams.toString()}`);
-          if (vidRes.ok) {
-            const vidJson = (await vidRes.json()) as {
-              items?: Array<{ id?: string; contentDetails?: { duration?: string } }>;
-            };
-            for (const v of vidJson.items ?? []) {
-              if (v.id && v.contentDetails?.duration) {
-                durationMap.set(v.id, parseIsoDuration(v.contentDetails.duration));
-              }
-            }
-          }
-        } catch {
-          // Optional duration enrichment
-        }
-      }
-
-      const tracks: MusicTrackItem[] = rawItems
-        .map((item) => {
-          const vid = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId;
-          const title = item.snippet?.title?.trim();
-          if (!vid || !title || title === 'Deleted video' || title === 'Private video') {
-            return null;
-          }
-          const artist = (item.snippet?.videoOwnerChannelTitle || plAuthor || 'YouTube')
-            .replace(/\s*-\s*Topic$/i, '')
-            .trim();
-          const artworkUrl =
-            item.snippet?.thumbnails?.high?.url ||
-            item.snippet?.thumbnails?.medium?.url ||
-            `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
-          return {
-            id: `yt-${vid}`,
-            videoId: vid,
-            title,
-            artist,
-            album: plTitle,
-            durationSec: durationMap.get(vid) ?? 0,
-            artworkUrl,
-            artworkGradient: gradient,
-            accentHex: '#e13c20',
-          } satisfies MusicTrackItem;
-        })
-        .filter((t): t is NonNullable<typeof t> => t !== null);
-
-      if (tracks.length > 0) {
-        return {
-          id: `pl-${playlistId}`,
-          playlistId,
-          title: plTitle,
-          subtitle: plAuthor ? `By ${plAuthor}` : 'YouTube Playlist',
-          sourceUrl,
-          artworkUrl:
-            plSnippet?.thumbnails?.high?.url ||
-            plSnippet?.thumbnails?.medium?.url ||
-            tracks[0]?.artworkUrl,
-          artworkGradient: gradient,
-          tracks,
-          createdAt: Date.now(),
-          isImported: true,
-        };
-      }
-    }
-  }
-
-  // Fallback: Electron main-process public playlist resolver (no API key needed)
   if (typeof window !== 'undefined' && window.lyraAPI?.fetchYouTubePlaylist) {
     const resolved = await window.lyraAPI.fetchYouTubePlaylist(playlistId);
     const tracks: MusicTrackItem[] = resolved.tracks.map((t) => ({
@@ -422,5 +304,5 @@ export async function importYouTubePlaylist(
     };
   }
 
-  throw new Error('YouTube playlist import requires the desktop app or a YouTube API key.');
+  throw new Error('YouTube playlist import requires the desktop app.');
 }

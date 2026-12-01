@@ -10,7 +10,6 @@ import type { MusicTrackItem } from '../../types/music';
 
 interface SearchPageProps {
   query: string;
-  youtubeApiKey?: string;
   onQueryChange: (value: string) => void;
   onSelectTrack: (track: MusicTrackItem) => void;
   onOpenSettings: () => void;
@@ -18,16 +17,22 @@ interface SearchPageProps {
 
 const SearchPage: React.FC<SearchPageProps> = ({
   query,
-  youtubeApiKey,
   onQueryChange,
   onSelectTrack,
   onOpenSettings,
 }) => {
   const [loading, setLoading] = useState(false);
+  const [apiConfigured, setApiConfigured] = useState(false);
   const [searchResult, setSearchResult] = useState<UnifiedSearchResult>({
     tracks: [],
     mode: 'local_catalog',
   });
+
+  useEffect(() => {
+    void window.lyraAPI?.getApiKeyStatus().then((status) => {
+      if (status) setApiConfigured(status.configured);
+    });
+  }, []);
 
   const hasQuery = query.trim().length > 0;
 
@@ -42,7 +47,7 @@ const SearchPage: React.FC<SearchPageProps> = ({
     setLoading(true);
 
     const timer = setTimeout(async () => {
-      const res = await searchPlayableMusic(query, youtubeApiKey);
+      const res = await searchPlayableMusic(query);
       if (!cancelled) {
         setSearchResult(res);
         setLoading(false);
@@ -53,7 +58,7 @@ const SearchPage: React.FC<SearchPageProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, hasQuery, youtubeApiKey]);
+  }, [query, hasQuery]);
 
   return (
     <div className="ym-page">
@@ -84,15 +89,15 @@ const SearchPage: React.FC<SearchPageProps> = ({
         <div className="ym-search-disclaimer">
           <Info size={13} />
           <span>
-            {youtubeApiKey?.trim()
-              ? 'Connected to official YouTube Data API v3 + oEmbed URL resolver.'
-              : 'Paste any YouTube / YouTube Music URL or Video ID to play immediately, or add a YouTube Data API v3 key in '}
-            {!youtubeApiKey?.trim() && (
+            {apiConfigured
+              ? 'Connected to official YouTube Data API v3 + oEmbed URL resolver (API key secured in main process).'
+              : 'Paste any YouTube / YouTube Music URL or Video ID to play immediately, or configure a YouTube API key in '}
+            {!apiConfigured && (
               <button className="ym-link-btn" onClick={onOpenSettings}>
                 Settings
               </button>
             )}
-            {!youtubeApiKey?.trim() && ' for full keyword search.'}
+            {!apiConfigured && ' for full keyword search.'}
           </span>
         </div>
 
