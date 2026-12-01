@@ -81,15 +81,41 @@ export function usePlayback(): PlaybackState {
       if (payload) {
         if (payload.type === 'TRACK_CHANGED') {
           cancelAnimationFrame(liveRafRef.current);
+          liveAnchorRef.current = {
+            baseTime: payload.currentTime,
+            anchorPerfMs: performance.now(),
+            paused: payload.paused,
+            buffering: Boolean(payload.buffering),
+            duration: payload.duration,
+          };
+          setLiveTime(payload.currentTime);
+        } else {
+          const prev = liveAnchorRef.current;
+          const nowPerf = performance.now();
+          let estimated = payload.currentTime;
+          if (prev && !prev.paused && !prev.buffering) {
+            estimated = prev.baseTime + (nowPerf - prev.anchorPerfMs) / 1000;
+          }
+          const drift = Math.abs(payload.currentTime - estimated);
+          const stateChanged =
+            !prev ||
+            prev.paused !== payload.paused ||
+            prev.buffering !== Boolean(payload.buffering);
+
+          // Avoid snapping backwards/forwards on small heartbeat jitter while playing
+          if (stateChanged || drift > 0.45) {
+            liveAnchorRef.current = {
+              baseTime: payload.currentTime,
+              anchorPerfMs: nowPerf,
+              paused: payload.paused,
+              buffering: Boolean(payload.buffering),
+              duration: payload.duration,
+            };
+            setLiveTime(payload.currentTime);
+          } else if (prev) {
+            prev.duration = payload.duration;
+          }
         }
-        liveAnchorRef.current = {
-          baseTime: payload.currentTime,
-          anchorPerfMs: performance.now(),
-          paused: payload.paused,
-          buffering: Boolean(payload.buffering),
-          duration: payload.duration,
-        };
-        setLiveTime(payload.currentTime);
       } else {
         cancelAnimationFrame(liveRafRef.current);
         liveAnchorRef.current = null;

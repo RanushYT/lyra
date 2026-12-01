@@ -30,6 +30,9 @@
   let lastTrackKey = '';
   let lastPaused = null;
   let lastSentAt = 0;
+  let trackChangedAtMs = 0;
+  let userSeekedAfterTrackChange = false;
+  let mediaTimeOffset = 0;
   let heartbeatId = null;
 
   function safeSendMessage(payload) {
@@ -160,6 +163,44 @@
     return candidates.find((m) => m.isConnected) || null;
   }
 
+  function parseClockSeconds(str) {
+    if (!str) return null;
+    const parts = str.trim().split(':').map((p) => parseInt(p, 10));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return null;
+  }
+
+  function readPlayerBarTime() {
+    let barTime = null;
+    let barDuration = 0;
+
+    const slider = document.querySelector('ytmusic-player-bar #progress-bar');
+    if (slider) {
+      const rawVal = slider.getAttribute('aria-valuenow') ?? slider.value;
+      const rawMax = slider.getAttribute('aria-valuemax') ?? slider.max;
+      const val = Number(rawVal);
+      const max = Number(rawMax);
+      if (Number.isFinite(val) && val >= 0) barTime = val;
+      if (Number.isFinite(max) && max > 0) barDuration = max;
+    }
+
+    if (barTime === null || barDuration <= 0) {
+      const timeInfo = document.querySelector('ytmusic-player-bar .time-info');
+      const text = timeInfo?.textContent?.trim() || '';
+      const slashIdx = text.indexOf('/');
+      if (slashIdx > 0) {
+        const parsedCur = parseClockSeconds(text.slice(0, slashIdx));
+        const parsedDur = parseClockSeconds(text.slice(slashIdx + 1));
+        if (barTime === null && parsedCur !== null) barTime = parsedCur;
+        if (barDuration <= 0 && parsedDur !== null && parsedDur > 0) barDuration = parsedDur;
+      }
+    }
+
+    return { barTime, barDuration };
+  }
+
   function emitPlayback(eventType, force = false) {
     if (!activeMedia) return;
 
@@ -167,30 +208,57 @@
     if (!title) return;
     const videoId = extractVideoId();
 
-    const duration = Number.isFinite(activeMedia.duration) && activeMedia.duration > 0
+    const { barTime, barDuration } = readPlayerBarTime();
+
+    let duration = Number.isFinite(activeMedia.duration) && activeMedia.duration > 0
       ? activeMedia.duration
       : 0;
-    let currentTime = Number.isFinite(activeMedia.currentTime) && activeMedia.currentTime >= 0
+    if (barDuration > 0 && (duration <= 0 || Math.abs(duration - barDuration) > 2)) {
+      duration = barDuration;
+    }
+
+    const mediaTime = Number.isFinite(activeMedia.currentTime) && activeMedia.currentTime >= 0
       ? activeMedia.currentTime
       : 0;
+    let currentTime = mediaTime;
     const paused = Boolean(activeMedia.paused);
     const buffering = !paused && activeMedia.readyState < 3;
 
-    const trackKey = `${videoId || ''}:::${title}:::${artist}:::${Math.round(duration)}`;
+    const trackKey = `${videoId || ''}:::${title}:::${artist}`;
     const now = Date.now();
 
     let resolvedType = eventType;
     if (trackKey !== lastTrackKey) {
       lastTrackKey = trackKey;
+      trackChangedAtMs = now;
+      userSeekedAfterTrackChange = false;
+      mediaTimeOffset = 0;
       resolvedType = 'TRACK_CHANGED';
       force = true;
-      // If DOM metadata updated before <video> reset from the previous track's end, clamp to 0
-      if (activeMedia.ended || (duration > 10 && currentTime >= duration - 1.5)) {
-        currentTime = 0;
+      // Always start a newly transitioned/autoplayed song at 0:00
+      currentTime = 0;
+    } else if (
+      !userSeekedAfterTrackChange &&
+      now - trackChangedAtMs < 1500 &&
+      mediaTime > 5
+    ) {
+      // Guard against stale <video>.currentTime from the previous track during autoplay buffering
+      currentTime = 0;
+    } else {
+      // Calibrate sub-millisecond offset when <video>.currentTime carries an MSE offset
+      // (e.g. 217.45s while YouTube Music player bar shows 10s).
+      if (barTime !== null) {
+        const estimated = Math.max(0, mediaTime - mediaTimeOffset);
+        if (Math.abs(estimated - barTime) > 2.5) {
+          mediaTimeOffset = Math.max(0, mediaTime - barTime);
+        }
       }
-    } else if (lastPaused !== null && paused !== lastPaused) {
-      resolvedType = paused ? 'PLAYBACK_PAUSED' : 'PLAYBACK_RESUMED';
-      force = true;
+      currentTime = Math.max(0, mediaTime - mediaTimeOffset);
+
+      if (lastPaused !== null && paused !== lastPaused) {
+        resolvedType = paused ? 'PLAYBACK_PAUSED' : 'PLAYBACK_RESUMED';
+        force = true;
+      }
     }
 
     lastPaused = paused;
@@ -255,7 +323,10 @@
   const onPlay = () => emitPlayback('PLAYBACK_RESUMED', true);
   const onPlaying = () => emitPlayback('PLAYBACK_RESUMED', true);
   const onPause = () => emitPlayback('PLAYBACK_PAUSED', true);
-  const onSeeked = () => emitPlayback('PLAYBACK_UPDATE', true);
+  const onSeeked = () => {
+    userSeekedAfterTrackChange = true;
+    emitPlayback('PLAYBACK_UPDATE', true);
+  };
   const onLoadedMetadata = () => emitPlayback('TRACK_CHANGED', true);
   const onLoadedData = () => emitPlayback('PLAYBACK_UPDATE', true);
   const onCanPlay = () => emitPlayback('PLAYBACK_UPDATE', true);
