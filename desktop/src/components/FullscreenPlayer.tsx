@@ -18,6 +18,8 @@ import {
   VolumeX,
   ListMusic,
   RotateCw,
+  RotateCcw,
+  ImagePlus,
   Search,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -30,6 +32,7 @@ import type { LyricLine, LyricWord } from '../services/lyrics/LyricsProvider';
 
 type FullscreenLyricMode = 'standard' | 'kinetic' | 'focus' | 'poster';
 const MODE_STORAGE_KEY = 'lyra:fullscreen:lyric_mode:v1';
+const BG_STORAGE_KEY = 'lyra:fullscreen:custom_bg:v1';
 
 const KINETIC_SLOTS: Array<{
   offset: number;
@@ -114,6 +117,61 @@ const FullscreenPlayer: React.FC = () => {
     return 'standard';
   });
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const bgInputRef = useRef<HTMLInputElement | null>(null);
+  const [customBg, setCustomBg] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(BG_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
+
+  const handleSelectCustomBg = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setCustomBg(reader.result);
+        try {
+          localStorage.setItem(BG_STORAGE_KEY, reader.result);
+          window.dispatchEvent(new CustomEvent('lyra:custom-bg-changed', { detail: reader.result }));
+        } catch {
+          // Image may exceed localStorage quota; keep in session memory
+        }
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleResetCustomBg = () => {
+    setCustomBg(null);
+    try {
+      localStorage.removeItem(BG_STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent('lyra:custom-bg-changed', { detail: null }));
+    } catch {
+      // Ignore
+    }
+  };
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === BG_STORAGE_KEY) {
+        setCustomBg(e.newValue);
+      }
+    };
+    const onCustomBg = (e: Event) => {
+      const detail = (e as CustomEvent<string | null>).detail;
+      setCustomBg(detail ?? null);
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('lyra:custom-bg-changed', onCustomBg);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('lyra:custom-bg-changed', onCustomBg);
+    };
+  }, []);
 
   const selectLyricMode = (mode: FullscreenLyricMode) => {
     setLyricMode(mode);
@@ -403,11 +461,28 @@ const FullscreenPlayer: React.FC = () => {
 
   return (
     <div
-      className={`fs-shell ${isDark ? 'fs-shell--dark' : ''}`}
+      className={`fs-shell ${isDark ? 'fs-shell--dark' : ''} ${customBg ? 'has-custom-bg' : ''}`}
       style={{ fontFamily: settings.fontFamily }}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
     >
+      {customBg && (
+        <>
+          <div
+            className="fs-custom-bg"
+            style={{ backgroundImage: `url(${customBg})` }}
+            aria-hidden="true"
+          />
+          <div className="fs-custom-bg-scrim" aria-hidden="true" />
+        </>
+      )}
+      <input
+        ref={bgInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={handleSelectCustomBg}
+      />
       {/* ── Top Bar (auto-appears when cursor is near top) ─── */}
       <header className={`fs-topbar ${showTopBar ? 'is-visible' : ''}`}>
         <div className="fs-topbar-left">
@@ -468,6 +543,25 @@ const FullscreenPlayer: React.FC = () => {
         </div>
 
         <div className="fs-topbar-right">
+          <button
+            className="fs-top-icon-btn"
+            onClick={() => bgInputRef.current?.click()}
+            title="Set custom background image"
+            aria-label="Set custom background image"
+          >
+            <ImagePlus size={15} />
+          </button>
+          {customBg && (
+            <button
+              className="fs-reset-bg-btn"
+              onClick={handleResetCustomBg}
+              title="Reset background to default"
+              aria-label="Reset background to default"
+            >
+              <RotateCcw size={13} />
+              <span>Reset BG</span>
+            </button>
+          )}
           <button
             className="fs-top-icon-btn"
             onClick={() => updateSettings({ locked: !settings.locked })}

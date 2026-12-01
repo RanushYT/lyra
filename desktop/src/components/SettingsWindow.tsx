@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Sliders,
   Type,
@@ -11,6 +11,7 @@ import {
   KeyRound,
   ChevronDown,
   ChevronUp,
+  ImagePlus,
 } from 'lucide-react';
 import { useSettings } from '../hooks/useSettings';
 import type { AnimationStyle, TextAlign } from '../types/settings';
@@ -19,6 +20,7 @@ type SettingsTab = 'display' | 'typography' | 'colors' | 'system';
 type FullscreenLyricMode = 'standard' | 'kinetic' | 'focus' | 'poster';
 
 const FULLSCREEN_MODE_KEY = 'lyra:fullscreen:lyric_mode:v1';
+const FULLSCREEN_BG_KEY = 'lyra:fullscreen:custom_bg:v1';
 
 const FONT_OPTIONS = [
   { label: 'Figtree (Breeze Default)', value: "'Figtree', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif" },
@@ -78,12 +80,64 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
   }>({ configured: false, source: 'none' });
   const [customApiKeyDraft, setCustomApiKeyDraft] = useState('');
   const [showApiOverride, setShowApiOverride] = useState(false);
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [customBg, setCustomBg] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(FULLSCREEN_BG_KEY);
+    } catch {
+      return null;
+    }
+  });
 
   useEffect(() => {
     void window.lyraAPI?.getApiKeyStatus().then((status) => {
       if (status) setApiKeyStatus(status);
     });
   }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === FULLSCREEN_BG_KEY) setCustomBg(e.newValue);
+    };
+    const onCustomBg = (e: Event) => {
+      setCustomBg((e as CustomEvent<string | null>).detail ?? null);
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('lyra:custom-bg-changed', onCustomBg);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('lyra:custom-bg-changed', onCustomBg);
+    };
+  }, []);
+
+  const handleSelectCustomBg = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setCustomBg(reader.result);
+        try {
+          localStorage.setItem(FULLSCREEN_BG_KEY, reader.result);
+          window.dispatchEvent(new CustomEvent('lyra:custom-bg-changed', { detail: reader.result }));
+        } catch {
+          // Ignore quota errors
+        }
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleResetCustomBg = () => {
+    setCustomBg(null);
+    try {
+      localStorage.removeItem(FULLSCREEN_BG_KEY);
+      window.dispatchEvent(new CustomEvent('lyra:custom-bg-changed', { detail: null }));
+    } catch {
+      // Ignore
+    }
+  };
 
   const handleSelectFullscreenMode = (mode: FullscreenLyricMode) => {
     setFullscreenMode(mode);
@@ -341,6 +395,58 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
               />
               <span>Enable active word text glow</span>
             </label>
+
+            <h2>Full-Screen Background Image</h2>
+            <p className="settings-desc">
+              Upload a custom background photo for Full-Screen mode, or reset to the default theme.
+            </p>
+            <div className="settings-bg-card">
+              <div
+                className="settings-bg-preview"
+                style={
+                  customBg
+                    ? { backgroundImage: `url(${customBg})` }
+                    : undefined
+                }
+              >
+                {!customBg && <ImagePlus size={20} />}
+              </div>
+              <div className="settings-bg-meta">
+                <strong>{customBg ? 'Custom Background Active' : 'Default Theme Background'}</strong>
+                <span>
+                  {customBg
+                    ? 'Displayed behind Full-Screen lyrics with an adaptive readability scrim'
+                    : 'Using Breeze Light / Dark Studio gradient'}
+                </span>
+              </div>
+              <div className="settings-bg-actions">
+                <input
+                  ref={bgFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={handleSelectCustomBg}
+                />
+                <button
+                  type="button"
+                  className="settings-quick-btn"
+                  onClick={() => bgFileInputRef.current?.click()}
+                >
+                  <ImagePlus size={14} />
+                  <span>{customBg ? 'Change Image' : 'Choose Image'}</span>
+                </button>
+                {customBg && (
+                  <button
+                    type="button"
+                    className="settings-reset-btn"
+                    onClick={handleResetCustomBg}
+                  >
+                    <RotateCcw size={13} />
+                    <span>Reset to Default</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </section>
         )}
 
