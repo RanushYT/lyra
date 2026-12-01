@@ -8,6 +8,7 @@ import SearchPage from './SearchPage';
 import LibraryPage from './LibraryPage';
 import NowPlayingBar from './NowPlayingBar';
 import SettingsWindow from '../SettingsWindow';
+import AtmosphereBackdrop from '../AtmosphereBackdrop';
 import { MOCK_TRACKS } from '../../data/mockCatalog';
 import { usePlaybackManager } from '../../hooks/usePlaybackManager';
 import { useSettings } from '../../hooks/useSettings';
@@ -20,6 +21,7 @@ import {
   loadSavedPlaylists,
   loadUiPrefs,
   mergeRecentPlays,
+  pickRecommendedTrack,
   recordRecentPlay,
   removeSavedPlaylist,
   savePlaylist,
@@ -98,6 +100,7 @@ const MusicApp: React.FC = () => {
   const [queueOpen, setQueueOpen] = useState(false);
 
   const lastRecordedKeyRef = useRef<string | null>(null);
+  const lastEndedTrackRef = useRef<string | null>(null);
 
   useEffect(() => {
     saveUiPrefs({ activePage, sidebarCollapsed });
@@ -134,6 +137,30 @@ const MusicApp: React.FC = () => {
     const item = fromPlaybackMeta(meta, snapshot.duration);
     setRecentPlays(recordRecentPlay(item));
   }, [snapshot.status, snapshot.metadata, snapshot.duration]);
+
+  // Auto-recommend and play a random track from Liked Songs or History when YT IFrame track ends
+  useEffect(() => {
+    if (activeSourceId !== 'youtube_iframe' || snapshot.status !== 'ended') {
+      if (snapshot.status === 'playing' || snapshot.status === 'loading') {
+        lastEndedTrackRef.current = null;
+      }
+      return;
+    }
+
+    const endedKey = snapshot.metadata?.videoId || snapshot.metadata?.trackId || 'ended';
+    if (lastEndedTrackRef.current === endedKey) return;
+    lastEndedTrackRef.current = endedKey;
+
+    const nextTrack = pickRecommendedTrack(
+      { id: snapshot.metadata?.trackId, videoId: snapshot.metadata?.videoId },
+      likedTracks,
+      recentPlays,
+      MOCK_TRACKS,
+    );
+    if (nextTrack) {
+      void handlePlayTrack(nextTrack);
+    }
+  }, [activeSourceId, snapshot.status, snapshot.metadata, likedTracks, recentPlays]);
 
   const handlePlayTrack = async (track: MusicTrackItem, customQueue?: MusicTrackItem[]) => {
     let targetTrack = track;
@@ -232,6 +259,13 @@ const MusicApp: React.FC = () => {
         />
 
         <div className="ym-workspace">
+          <AtmosphereBackdrop
+            enabled={settings.dynamicAtmosphereEnabled}
+            intensity={settings.dynamicAtmosphereIntensity}
+            smoothTransition={settings.dynamicAtmosphereSmoothTransition}
+            artworkFallback={settings.dynamicAtmosphereArtworkFallback}
+            variant="music"
+          />
           <TopNavigation
             activePage={activePage}
             searchQuery={searchQuery}
@@ -251,19 +285,23 @@ const MusicApp: React.FC = () => {
             {activePage === 'home' && (
               <HomePage
                 activeSourceId={activeSourceId}
-                sourceConnected={snapshot.connected}
-                activeTrackId={snapshot.metadata?.trackId}
+                snapshot={snapshot}
+                previewTrack={previewTrack}
+                isLiked={isCurrentLiked}
                 recentPlays={recentPlays}
                 savedPlaylists={savedPlaylists}
-                followedArtistIds={followedArtistIds}
                 onSelectTrack={handlePlayTrack}
                 onPlayPlaylist={handlePlayPlaylist}
-                onToggleFollowArtist={handleToggleFollowArtist}
                 onNavigate={setActivePage}
-                onQuickSearch={(q) => {
-                  setSearchQuery(q);
-                  setActivePage('search');
-                }}
+                onToggleLike={handleToggleLike}
+                onTogglePlay={togglePlayPause}
+                onPrev={previous}
+                onNext={next}
+                onSeek={seekTo}
+                onVolumeChange={setVolume}
+                onToggleMute={toggleMute}
+                onToggleQueue={() => setQueueOpen((q) => !q)}
+                onOpenFullscreen={() => void window.lyraAPI?.toggleFullscreen(true)}
               />
             )}
             {activePage === 'explore' && <ExplorePage onSelectTrack={handlePlayTrack} />}
@@ -354,7 +392,7 @@ const MusicApp: React.FC = () => {
         onVolumeChange={setVolume}
         onToggleMute={toggleMute}
         onToggleQueue={() => setQueueOpen((q) => !q)}
-        onToggleLyricsOverlay={() => updateSettings({ visible: !settings.visible })}
+        onOpenFullscreen={() => void window.lyraAPI?.toggleFullscreen(true)}
       />
     </div>
   );

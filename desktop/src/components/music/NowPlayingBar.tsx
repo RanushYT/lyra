@@ -8,7 +8,7 @@ import {
   Volume2,
   VolumeX,
   ListMusic,
-  Mic2,
+  MessageSquareQuote,
   Music2,
   Loader2,
   AlertCircle,
@@ -33,7 +33,7 @@ interface NowPlayingBarProps {
   onVolumeChange: (vol: number) => void;
   onToggleMute: () => void;
   onToggleQueue: () => void;
-  onToggleLyricsOverlay: () => void;
+  onOpenFullscreen: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -59,7 +59,7 @@ const NowPlayingBar: React.FC<NowPlayingBarProps> = ({
   onVolumeChange,
   onToggleMute,
   onToggleQueue,
-  onToggleLyricsOverlay,
+  onOpenFullscreen,
 }) => {
   const [isDraggingSeek, setIsDraggingSeek] = useState(false);
   const [dragRatio, setDragRatio] = useState(0);
@@ -267,12 +267,12 @@ const NowPlayingBar: React.FC<NowPlayingBarProps> = ({
           </button>
 
           <button
-            className={`ym-player-icon-btn ${overlayVisible ? 'is-active' : ''}`}
-            onClick={onToggleLyricsOverlay}
-            title={overlayVisible ? 'Hide Lyrics Overlay' : 'Show Lyrics Overlay'}
-            aria-label="Lyrics overlay"
+            className="ym-player-icon-btn"
+            onClick={onOpenFullscreen}
+            title="Open Full-Screen Lyrics"
+            aria-label="Open Full-Screen Lyrics"
           >
-            <Mic2 size={17} />
+            <MessageSquareQuote size={17} />
           </button>
         </div>
       </div>

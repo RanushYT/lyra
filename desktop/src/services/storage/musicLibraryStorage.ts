@@ -139,3 +139,37 @@ export function loadUiPrefs(): MusicUiPrefs {
 export function saveUiPrefs(prefs: MusicUiPrefs): void {
   writeJson(KEYS.UI_PREFS, prefs);
 }
+
+/**
+ * Pick a random playable track from Liked Songs and Play History (excluding the track
+ * that just finished), falling back to catalog tracks if needed.
+ */
+export function pickRecommendedTrack(
+  currentTrack: { id?: string; videoId?: string } | null | undefined,
+  likedTracks: MusicTrackItem[],
+  recentPlays: MusicTrackItem[],
+  fallbackTracks: MusicTrackItem[] = [],
+): MusicTrackItem | null {
+  const isSameAsCurrent = (t: MusicTrackItem): boolean => {
+    if (!currentTrack) return false;
+    if (currentTrack.videoId && t.videoId && t.videoId === currentTrack.videoId) return true;
+    if (currentTrack.id && t.id === currentTrack.id) return true;
+    return false;
+  };
+
+  const poolMap = new Map<string, MusicTrackItem>();
+  for (const t of [...likedTracks, ...recentPlays]) {
+    if (!t.videoId || isSameAsCurrent(t)) continue;
+    const key = `vid:${t.videoId}`;
+    if (!poolMap.has(key)) poolMap.set(key, t);
+  }
+
+  let pool = Array.from(poolMap.values());
+  if (pool.length === 0) {
+    pool = fallbackTracks.filter((t) => Boolean(t.videoId) && !isSameAsCurrent(t));
+  }
+  if (pool.length === 0) return null;
+
+  const idx = Math.floor(Math.random() * pool.length);
+  return pool[idx];
+}

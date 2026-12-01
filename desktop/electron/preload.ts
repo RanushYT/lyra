@@ -104,6 +104,23 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   /** Clear main-process play history */
   clearPlayHistory: () => ipcRenderer.invoke('lyra:clear-play-history'),
 
+  /** Get current Dynamic Atmosphere background state */
+  getAtmosphereState: () => ipcRenderer.invoke('lyra:get-atmosphere-state'),
+
+  /** Manually refresh Dynamic Atmosphere background */
+  refreshAtmosphere: () => ipcRenderer.invoke('lyra:refresh-atmosphere'),
+
+  /** Subscribe to Dynamic Atmosphere updates */
+  onAtmosphereUpdate: (callback: (state: unknown) => void) => {
+    const listener = (_event: IpcRendererEvent, state: unknown) => {
+      callback(state);
+    };
+    ipcRenderer.on('lyra:atmosphere-update', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:atmosphere-update', listener);
+    };
+  },
+
   /** Sync built-in YouTube IFrame playback with LyricsManager and Overlay */
   syncBuiltinPlayback: (payload: Omit<PlaybackPayload, 'type' | 'receivedAt'> | null) =>
     ipcRenderer.invoke('lyra:sync-builtin-playback', payload),
@@ -135,6 +152,17 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   /** Toggle the full-screen player window */
   toggleFullscreen: (forceState?: boolean) =>
     ipcRenderer.invoke('lyra:toggle-fullscreen', forceState),
+  toggleFullscreenWindowMode: () =>
+    ipcRenderer.invoke('lyra:toggle-fullscreen-window-mode'),
+  onFullscreenWindowMode: (callback: (isFull: boolean) => void) => {
+    const listener = (_event: IpcRendererEvent, isFull: boolean) => {
+      callback(isFull);
+    };
+    ipcRenderer.on('lyra:fullscreen-window-mode', listener);
+    return () => {
+      ipcRenderer.removeListener('lyra:fullscreen-window-mode', listener);
+    };
+  },
 
   /** Fetch connected monitors */
   getMonitors: () => ipcRenderer.invoke('lyra:get-monitors'),

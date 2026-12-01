@@ -29,6 +29,7 @@ import {
 import { SettingsStore } from './settingsStore';
 import { SecretStore, loadEnvFile } from './secretStore';
 import { DiscordRpcService } from './discordRpc';
+import { AtmosphereService } from './atmosphereService';
 import { LyraTrayManager } from './tray';
 import type {
   DisplayMode,
@@ -51,6 +52,7 @@ let lyricsManager: LyricsManager | null = null;
 let settingsStore: SettingsStore | null = null;
 let secretStore: SecretStore | null = null;
 let discordRpc: DiscordRpcService | null = null;
+let atmosphereService: AtmosphereService | null = null;
 let trayManager: LyraTrayManager | null = null;
 let historyFilePath: string | null = null;
 let playHistory: Array<{
@@ -274,6 +276,15 @@ function applyStartupSetting(startWithWindows: boolean): void {
 }
 
 function syncDiscordPresence(): void {
+  const activePayload =
+    builtinPlayback !== null
+      ? builtinPlayback
+      : wsServer.getStatus() === 'CONNECTED' && lastChromePlayback
+        ? lastChromePlayback
+        : null;
+
+  atmosphereService?.handlePlayback(activePayload);
+
   if (!discordRpc) return;
   if (builtinPlayback !== null) {
     discordRpc.updatePlayback(builtinPlayback, 'LYRA Studio Player');
@@ -310,6 +321,8 @@ function applySettingsAndNotify(
       syncDiscordPresence();
     }
   }
+
+  atmosphereService?.applySettings(next);
 
   broadcastToWindows('lyra:settings-update', next);
 }
@@ -556,6 +569,8 @@ function toggleFullscreenPlayer(forceState?: boolean): boolean {
 
   const display = settingsStore ? resolveTargetDisplay(settingsStore.get()) : screen.getPrimaryDisplay();
 
+  const isDarkBg = settingsStore?.get().backgroundMode === 'dark_solid';
+
   fullscreenWindow = new BrowserWindow({
     x: display.bounds.x,
     y: display.bounds.y,
@@ -563,7 +578,10 @@ function toggleFullscreenPlayer(forceState?: boolean): boolean {
     height: display.bounds.height,
     fullscreen: true,
     frame: false,
-    backgroundColor: '#ffffff',
+    resizable: true,
+    minWidth: 760,
+    minHeight: 520,
+    backgroundColor: isDarkBg ? '#0B0B0D' : '#FFFFFF',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -574,13 +592,36 @@ function toggleFullscreenPlayer(forceState?: boolean): boolean {
   });
 
   fullscreenWindow.once('ready-to-show', () => {
-    fullscreenWindow?.show();
+    if (!fullscreenWindow || fullscreenWindow.isDestroyed()) return;
+    fullscreenWindow.setOpacity(0);
+    fullscreenWindow.show();
+    let step = 0;
+    const steps = 10;
+    const fadeTimer = setInterval(() => {
+      step++;
+      if (!fullscreenWindow || fullscreenWindow.isDestroyed()) {
+        clearInterval(fadeTimer);
+        return;
+      }
+      fullscreenWindow.setOpacity(Math.min(1, step / steps));
+      if (step >= steps) {
+        clearInterval(fadeTimer);
+      }
+    }, 18);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.hide();
     }
   });
 
   loadRendererUrl(fullscreenWindow, 'fullscreen');
+
+  fullscreenWindow.on('enter-full-screen', () => {
+    fullscreenWindow?.webContents.send('lyra:fullscreen-window-mode', true);
+  });
+
+  fullscreenWindow.on('leave-full-screen', () => {
+    fullscreenWindow?.webContents.send('lyra:fullscreen-window-mode', false);
+  });
 
   fullscreenWindow.on('closed', () => {
     fullscreenWindow = null;
@@ -674,6 +715,24 @@ ipcMain.handle('lyra:open-music-app', () => {
 
 ipcMain.handle('lyra:toggle-fullscreen', (_event, forceState?: boolean) => {
   return toggleFullscreenPlayer(forceState);
+});
+
+ipcMain.handle('lyra:toggle-fullscreen-window-mode', () => {
+  if (!fullscreenWindow || fullscreenWindow.isDestroyed()) return true;
+  const currentlyFull = fullscreenWindow.isFullScreen();
+  if (currentlyFull) {
+    fullscreenWindow.setFullScreen(false);
+    const display = screen.getDisplayMatching(fullscreenWindow.getBounds());
+    const targetW = Math.min(1180, Math.round(display.workArea.width * 0.82));
+    const targetH = Math.min(760, Math.round(display.workArea.height * 0.82));
+    const targetX = Math.round(display.workArea.x + (display.workArea.width - targetW) / 2);
+    const targetY = Math.round(display.workArea.y + (display.workArea.height - targetH) / 2);
+    fullscreenWindow.setBounds({ x: targetX, y: targetY, width: targetW, height: targetH });
+    return false;
+  } else {
+    fullscreenWindow.setFullScreen(true);
+    return true;
+  }
 });
 
 ipcMain.handle('lyra:get-monitors', () => {
@@ -1076,6 +1135,14 @@ ipcMain.handle('lyra:clear-play-history', () => {
   return true;
 });
 
+ipcMain.handle('lyra:get-atmosphere-state', () => {
+  return atmosphereService?.getState() ?? null;
+});
+
+ipcMain.handle('lyra:refresh-atmosphere', () => {
+  return atmosphereService?.refresh() ?? null;
+});
+
 ipcMain.handle('lyra:set-youtube-api-key', (_event, rawKey: string) => {
   if (!secretStore || typeof rawKey !== 'string') {
     return { configured: false, source: 'none' as const };
@@ -1245,11 +1312,17 @@ app.whenReady().then(() => {
 
   const cachePath = path.join(userDataDir, 'lyra-lyrics-cache.json');
   const savedLyricsPath = path.join(userDataDir, 'lyra-saved-lyrics.json');
+  atmosphereService = new AtmosphereService((state) => {
+    broadcastToWindows('lyra:atmosphere-update', state);
+  });
+  atmosphereService.applySettings(settingsStore.get());
+
   lyricsManager = new LyricsManager({
     cache: new LyricsCache(cachePath),
     savedStore: new SavedLyricsStore(savedLyricsPath),
     onStateChange: (event: LyricsResultEvent) => {
       broadcastToWindows('lyra:lyrics-update', event);
+      atmosphereService?.handleLyrics(event);
     },
   });
 

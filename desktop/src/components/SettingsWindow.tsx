@@ -12,11 +12,13 @@ import {
   ChevronDown,
   ChevronUp,
   ImagePlus,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { useSettings } from '../hooks/useSettings';
-import type { AnimationStyle, TextAlign } from '../types/settings';
+import type { AnimationStyle, AtmosphereStyle, TextAlign } from '../types/settings';
 
-type SettingsTab = 'display' | 'typography' | 'colors' | 'system';
+type SettingsTab = 'display' | 'atmosphere' | 'typography' | 'colors' | 'system';
 type FullscreenLyricMode = 'standard' | 'kinetic' | 'focus' | 'poster';
 
 const FULLSCREEN_MODE_KEY = 'lyra:fullscreen:lyric_mode:v1';
@@ -82,6 +84,11 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
     enabled: boolean;
     connected: boolean;
   }>({ enabled: true, connected: false });
+  const [atmosphereInfo, setAtmosphereInfo] = useState<{
+    mood: string;
+    sceneLabel: string;
+    analysisSource: string;
+  } | null>(null);
   const [customApiKeyDraft, setCustomApiKeyDraft] = useState('');
   const [showApiOverride, setShowApiOverride] = useState(false);
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -100,7 +107,32 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
     void window.lyraAPI?.getDiscordRpcStatus().then((status) => {
       if (status) setDiscordStatus(status);
     });
-  }, [settings.discordRpcEnabled]);
+    void window.lyraAPI?.getAtmosphereState().then((st) => {
+      if (st) {
+        setAtmosphereInfo({
+          mood: st.mood,
+          sceneLabel: st.sceneLabel,
+          analysisSource: st.analysisSource,
+        });
+      } else {
+        setAtmosphereInfo(null);
+      }
+    });
+    const unsubAtm = window.lyraAPI?.onAtmosphereUpdate((st) => {
+      if (st) {
+        setAtmosphereInfo({
+          mood: st.mood,
+          sceneLabel: st.sceneLabel,
+          analysisSource: st.analysisSource,
+        });
+      } else {
+        setAtmosphereInfo(null);
+      }
+    });
+    return () => {
+      unsubAtm?.();
+    };
+  }, [settings.discordRpcEnabled, settings.dynamicAtmosphereEnabled, settings.dynamicAtmosphereStyle]);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -157,6 +189,7 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'display', label: 'Full-Screen & Motion', icon: <Sliders size={15} /> },
+    { id: 'atmosphere', label: 'Dynamic Atmosphere', icon: <Sparkles size={15} /> },
     { id: 'typography', label: 'Typography', icon: <Type size={15} /> },
     { id: 'colors', label: 'Colors & Theme', icon: <Palette size={15} /> },
     { id: 'system', label: 'API & System', icon: <Settings2 size={15} /> },
@@ -266,6 +299,118 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
                 value={settings.lyricsOffsetMs || 0}
                 onChange={(e) => updateSettings({ lyricsOffsetMs: Number(e.target.value) })}
               />
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'atmosphere' && (
+          <section className="settings-section">
+            <h2>Dynamic Atmosphere (Powered by AniBG)</h2>
+            <p className="settings-desc">
+              Automatically adapts the player background using AniBG anime scenery based on the emotional mood and lyrics of the currently playing song.
+            </p>
+
+            <label className="settings-toggle">
+              <input
+                type="checkbox"
+                checked={settings.dynamicAtmosphereEnabled}
+                onChange={(e) => updateSettings({ dynamicAtmosphereEnabled: e.target.checked })}
+              />
+              <span>Enable Dynamic Atmosphere</span>
+            </label>
+
+            <h2>Visual Style</h2>
+            <p className="settings-desc">Choose the visual aesthetic used for mood-matched backgrounds.</p>
+            <div className="settings-card-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+              {(
+                [
+                  { id: 'anime', title: 'Anime (AniBG)', desc: 'Crisp AniBG anime scenery matching song mood' },
+                  { id: 'photorealistic', title: 'Soft Cinematic', desc: 'Balanced cinematic AniBG atmosphere' },
+                  { id: 'digital_art', title: 'Digital Art', desc: 'Vibrant saturated AniBG color treatment' },
+                  { id: 'minimalist', title: 'Minimalist', desc: 'Clean mood gradients without photography' },
+                ] as Array<{ id: AtmosphereStyle; title: string; desc: string }>
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  className={`settings-choice-card ${
+                    settings.dynamicAtmosphereStyle === st.id ? 'is-selected' : ''
+                  }`}
+                  onClick={() => updateSettings({ dynamicAtmosphereStyle: st.id })}
+                >
+                  <div className="settings-choice-head">
+                    <strong>{st.title}</strong>
+                    {settings.dynamicAtmosphereStyle === st.id && (
+                      <span className="settings-choice-dot" />
+                    )}
+                  </div>
+                  <span>{st.desc}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="settings-field">
+              <label>
+                Background Intensity: {Math.round(settings.dynamicAtmosphereIntensity * 100)}%
+              </label>
+              <input
+                type="range"
+                min={0.15}
+                max={0.85}
+                step={0.05}
+                value={settings.dynamicAtmosphereIntensity}
+                onChange={(e) =>
+                  updateSettings({ dynamicAtmosphereIntensity: Number(e.target.value) })
+                }
+              />
+            </div>
+
+            <label className="settings-toggle">
+              <input
+                type="checkbox"
+                checked={settings.dynamicAtmosphereSmoothTransition}
+                onChange={(e) =>
+                  updateSettings({ dynamicAtmosphereSmoothTransition: e.target.checked })
+                }
+              />
+              <span>Smooth crossfade transitions between songs</span>
+            </label>
+
+            <label className="settings-toggle">
+              <input
+                type="checkbox"
+                checked={settings.dynamicAtmosphereArtworkFallback}
+                onChange={(e) =>
+                  updateSettings({ dynamicAtmosphereArtworkFallback: e.target.checked })
+                }
+              />
+              <span>Use album artwork as fallback if image retrieval fails</span>
+            </label>
+
+            <div className="settings-bg-card">
+              <div className="settings-bg-meta">
+                <strong>
+                  {atmosphereInfo
+                    ? `Current Mood: ${atmosphereInfo.mood.toUpperCase()}`
+                    : settings.dynamicAtmosphereEnabled
+                      ? 'Waiting for active song'
+                      : 'Dynamic Atmosphere Disabled'}
+                </strong>
+                <span>
+                  {atmosphereInfo
+                    ? `${atmosphereInfo.sceneLabel} (${atmosphereInfo.analysisSource === 'lyrics+metadata' ? 'Lyrics + Metadata' : 'Metadata'})`
+                    : 'Play any song to analyze its mood and set the atmosphere'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="settings-quick-btn"
+                disabled={!settings.dynamicAtmosphereEnabled}
+                onClick={() => void window.lyraAPI?.refreshAtmosphere()}
+              >
+                <RefreshCw size={13} />
+                <span>Refresh Background</span>
+              </button>
             </div>
           </section>
         )}

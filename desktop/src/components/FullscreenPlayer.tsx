@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Lock,
-  Unlock,
   Maximize2,
   Minimize2,
   Moon,
@@ -23,13 +21,15 @@ import {
   Bookmark,
   BookmarkCheck,
   Search,
+  Copy,
+  X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Word from './Word';
 import LyricsSearchModal from './LyricsSearchModal';
+import AtmosphereBackdrop from './AtmosphereBackdrop';
 import { usePlayback } from '../hooks/usePlayback';
 import { useSettings } from '../hooks/useSettings';
-import { mockWords, MOCK_LINE_DURATION } from '../data/mockLyrics';
 import type { LyricLine, LyricWord } from '../services/lyrics/LyricsProvider';
 
 type FullscreenLyricMode = 'standard' | 'kinetic' | 'focus' | 'poster';
@@ -104,6 +104,7 @@ const FullscreenPlayer: React.FC = () => {
   const [dragProgress, setDragProgress] = useState(0);
   const [showTopBar, setShowTopBar] = useState(false);
   const [showBottomBar, setShowBottomBar] = useState(false);
+  const [isWindowed, setIsWindowed] = useState(false);
   const [lyricMode, setLyricMode] = useState<FullscreenLyricMode>(() => {
     try {
       const saved = localStorage.getItem(MODE_STORAGE_KEY);
@@ -208,7 +209,51 @@ const FullscreenPlayer: React.FC = () => {
       : settings.lyricsOffsetMs || 0;
   const syncedTimeMs = Math.max(0, currentTime * 1000 + effectiveOffsetMs);
 
+  // Preload cover artwork before revealing Full-Screen content so orange fallback never flashes
+  const [loadedArtworkUrl, setLoadedArtworkUrl] = useState<string | null>(null);
+  const [revealTimedOut, setRevealTimedOut] = useState(false);
+
   useEffect(() => {
+    const art = isLive ? song.artwork : undefined;
+    if (!art) {
+      setLoadedArtworkUrl(null);
+      if (!isLive) {
+        setRevealTimedOut(false);
+        const idleTimer = setTimeout(() => setRevealTimedOut(true), 220);
+        return () => clearTimeout(idleTimer);
+      }
+      setRevealTimedOut(true);
+      return;
+    }
+    let cancelled = false;
+    setRevealTimedOut(false);
+
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled) setLoadedArtworkUrl(art);
+    };
+    img.onerror = () => {
+      if (!cancelled) setRevealTimedOut(true);
+    };
+    img.src = art;
+
+    const fallbackTimer = setTimeout(() => {
+      if (!cancelled) setRevealTimedOut(true);
+    }, 650);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(fallbackTimer);
+    };
+  }, [isLive, song.artwork]);
+
+  const coverReady = !isLive || !song.artwork || loadedArtworkUrl === song.artwork || revealTimedOut;
+  const isContentReady = isLive ? coverReady : revealTimedOut;
+
+  useEffect(() => {
+    const unsubWinMode = window.lyraAPI?.onFullscreenWindowMode((isFull) => {
+      setIsWindowed(!isFull);
+    });
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         void window.lyraAPI?.toggleFullscreen(false);
@@ -218,16 +263,11 @@ const FullscreenPlayer: React.FC = () => {
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      unsubWinMode?.();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [togglePause]);
-
-  const activeMockIndex = useMemo(() => {
-    if (isLive) return -1;
-    for (let i = mockWords.length - 1; i >= 0; i--) {
-      if (currentTime >= mockWords[i].start) return i;
-    }
-    return -1;
-  }, [currentTime, isLive]);
 
   const liveLines = lyricsState.lyrics?.lines ?? [];
   const liveSyncLevel = lyricsState.lyrics?.syncLevel ?? 'plain';
@@ -245,7 +285,7 @@ const FullscreenPlayer: React.FC = () => {
     return findActiveWordIndex(currentLiveLine.words, syncedTimeMs);
   }, [currentLiveLine, liveSyncLevel, syncedTimeMs]);
 
-  const effectiveDuration = isLive ? duration : MOCK_LINE_DURATION;
+  const effectiveDuration = isLive ? duration : 0;
   const rawProgress =
     effectiveDuration > 0 ? Math.min(currentTime / effectiveDuration, 1) : 0;
   const displayProgress = isDraggingSeek ? dragProgress : rawProgress;
@@ -296,53 +336,11 @@ const FullscreenPlayer: React.FC = () => {
 
   const renderLyricsStream = () => {
     if (!isLive) {
-      const demoOffsets = [
-        { offset: -4, text: "We're no strangers to love" },
-        { offset: -3, text: 'You know the rules and so do I' },
-        { offset: -2, text: "A full commitment's what I'm thinkin' of" },
-        { offset: -1, text: 'Gotta make you understand' },
-        { offset: 0, text: '' },
-        { offset: 1, text: 'Never gonna let you down' },
-        { offset: 2, text: 'Never gonna run around and desert you' },
-        { offset: 3, text: 'Never gonna make you cry' },
-        { offset: 4, text: 'Never gonna say goodbye' },
-      ];
       return (
-        <div className="fs-lyrics-list">
-          {demoOffsets.map((item) => {
-            if (item.offset === 0) {
-              return (
-                <div key="active" className="fs-lyric-row fs-lyric-row--active">
-                  <div className="lyra-words-row" style={{ justifyContent: 'flex-start' }}>
-                    {mockWords.map((word, index) => (
-                      <Word
-                        key={index}
-                        text={word.text}
-                        isActive={index === activeMockIndex}
-                        isPast={index < activeMockIndex}
-                        animationStyle={settings.animationStyle}
-                        activeColor={activeWordColor}
-                        inactiveColor={baseInkColor}
-                        accentColor={accent}
-                        textGlow={settings.textGlow}
-                        fontWeight={800}
-                        isPaused={isPaused}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            }
-            const dist = Math.abs(item.offset);
-            return (
-              <div
-                key={item.offset}
-                className={`fs-lyric-row fs-lyric-row--dist-${dist}`}
-              >
-                {item.text}
-              </div>
-            );
-          })}
+        <div className="fs-status-msg">
+          {connectionStatus === 'CONNECTING'
+            ? 'Connecting to playback...'
+            : 'Loading lyrics...'}
         </div>
       );
     }
@@ -467,14 +465,18 @@ const FullscreenPlayer: React.FC = () => {
     }
   };
 
+  const hasDynamicBg = !customBg && settings.dynamicAtmosphereEnabled;
+
   return (
     <div
-      className={`fs-shell ${isDark ? 'fs-shell--dark' : ''} ${customBg ? 'has-custom-bg' : ''}`}
+      className={`fs-shell ${isDark ? 'fs-shell--dark' : ''} ${
+        customBg || hasDynamicBg ? 'has-custom-bg' : ''
+      } ${isContentReady ? 'is-ready' : 'is-entering'} ${isWindowed ? 'is-windowed' : ''}`}
       style={{ fontFamily: settings.fontFamily }}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
     >
-      {customBg && (
+      {customBg ? (
         <>
           <div
             className="fs-custom-bg"
@@ -483,6 +485,15 @@ const FullscreenPlayer: React.FC = () => {
           />
           <div className="fs-custom-bg-scrim" aria-hidden="true" />
         </>
+      ) : (
+        <AtmosphereBackdrop
+          enabled={settings.dynamicAtmosphereEnabled}
+          intensity={settings.dynamicAtmosphereIntensity}
+          smoothTransition={settings.dynamicAtmosphereSmoothTransition}
+          artworkFallback={settings.dynamicAtmosphereArtworkFallback}
+          isDark={isDark}
+          variant="fullscreen"
+        />
       )}
       <input
         ref={bgInputRef}
@@ -492,7 +503,10 @@ const FullscreenPlayer: React.FC = () => {
         onChange={handleSelectCustomBg}
       />
       {/* ── Top Bar (auto-appears when cursor is near top) ─── */}
-      <header className={`fs-topbar ${showTopBar ? 'is-visible' : ''}`}>
+      <header
+        className={`fs-topbar ${showTopBar ? 'is-visible' : ''}`}
+        onMouseEnter={() => setShowTopBar(true)}
+      >
         <div className="fs-topbar-left">
           <button
             className="fs-top-icon-btn"
@@ -520,7 +534,7 @@ const FullscreenPlayer: React.FC = () => {
               }}
             />
             <span>
-              Playing from: <strong>{isLive ? 'YouTube Music' : 'Mock Preview'}</strong>
+              Playing from: <strong>{isLive ? 'YouTube Music' : 'LYRA'}</strong>
             </span>
           </div>
         </div>
@@ -572,19 +586,14 @@ const FullscreenPlayer: React.FC = () => {
           )}
           <button
             className="fs-top-icon-btn"
-            onClick={() => updateSettings({ locked: !settings.locked })}
-            title={settings.locked ? 'Unlock overlay' : 'Lock overlay'}
-            aria-label="Toggle lock"
+            onClick={async () => {
+              const isFull = await window.lyraAPI?.toggleFullscreenWindowMode();
+              if (typeof isFull === 'boolean') setIsWindowed(!isFull);
+            }}
+            title={isWindowed ? 'Enter Full Screen' : 'Switch to Windowed Mode'}
+            aria-label={isWindowed ? 'Enter Full Screen' : 'Switch to Windowed Mode'}
           >
-            {settings.locked ? <Lock size={15} /> : <Unlock size={15} />}
-          </button>
-          <button
-            className="fs-top-icon-btn"
-            onClick={exitFullscreen}
-            title="Exit Full-Screen (Esc)"
-            aria-label="Exit Full-Screen"
-          >
-            <Minimize2 size={15} />
+            {isWindowed ? <Maximize2 size={14} /> : <Copy size={14} />}
           </button>
           <button
             className="fs-top-icon-btn"
@@ -602,6 +611,14 @@ const FullscreenPlayer: React.FC = () => {
           >
             <MoreHorizontal size={16} />
           </button>
+          <button
+            className="fs-top-icon-btn"
+            onClick={exitFullscreen}
+            title="Close Lyrics Window (Esc)"
+            aria-label="Close Lyrics Window"
+          >
+            <X size={15} />
+          </button>
         </div>
       </header>
 
@@ -610,7 +627,7 @@ const FullscreenPlayer: React.FC = () => {
         <div className="fs-body">
           <aside className="fs-left-pane">
             <div className="fs-album-card">
-              {song.artwork ? (
+              {isLive && song.artwork ? (
                 <img src={song.artwork} alt={song.title} className="fs-album-img" />
               ) : (
                 <div className="fs-album-fallback">
@@ -625,11 +642,11 @@ const FullscreenPlayer: React.FC = () => {
             </div>
 
             <div className="fs-track-details">
-              <h1 className="fs-title" title={song.title}>
-                {song.title}
+              <h1 className="fs-title" title={isLive ? song.title : 'LYRA'}>
+                {isLive ? song.title : 'LYRA'}
               </h1>
-              <p className="fs-artist" title={song.artist}>
-                {song.artist}
+              <p className="fs-artist" title={isLive ? song.artist : 'Waiting for playback'}>
+                {isLive ? song.artist : 'Waiting for playback'}
               </p>
               <div className="fs-meta-tags">
                 <span className="fs-meta-tag">

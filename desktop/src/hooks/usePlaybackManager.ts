@@ -120,7 +120,12 @@ export function usePlaybackManager() {
 
     if (!isBuiltinActive) {
       if (activeSourceId === 'youtube_iframe') {
-        void window.lyraAPI?.syncBuiltinPlayback(null);
+        // Brief delay on 'ended' so auto-recommended next track can transition seamlessly
+        const delayMs = snapshot.status === 'ended' ? 200 : 0;
+        const timer = setTimeout(() => {
+          void window.lyraAPI?.syncBuiltinPlayback(null);
+        }, delayMs);
+        return () => clearTimeout(timer);
       }
       return;
     }

@@ -104,6 +104,46 @@ declare global {
       }>
     >;
     clearPlayHistory: () => Promise<boolean>;
+    getAtmosphereState: () => Promise<{
+      enabled: boolean;
+      trackKey: string;
+      mood: string;
+      style: string;
+      imageUrl: string;
+      fallbackUrl: string;
+      albumArtwork?: string;
+      sceneLabel: string;
+      analysisSource: 'lyrics+metadata' | 'metadata_only';
+      updatedAt: number;
+    } | null>;
+    refreshAtmosphere: () => Promise<{
+      enabled: boolean;
+      trackKey: string;
+      mood: string;
+      style: string;
+      imageUrl: string;
+      fallbackUrl: string;
+      albumArtwork?: string;
+      sceneLabel: string;
+      analysisSource: 'lyrics+metadata' | 'metadata_only';
+      updatedAt: number;
+    } | null>;
+    onAtmosphereUpdate: (
+      callback: (
+        state: {
+          enabled: boolean;
+          trackKey: string;
+          mood: string;
+          style: string;
+          imageUrl: string;
+          fallbackUrl: string;
+          albumArtwork?: string;
+          sceneLabel: string;
+          analysisSource: 'lyrics+metadata' | 'metadata_only';
+          updatedAt: number;
+        } | null,
+      ) => void,
+    ) => () => void;
     syncBuiltinPlayback: (
       payload: Omit<LivePlaybackPayload, 'type' | 'receivedAt'> | null,
     ) => Promise<boolean>;
@@ -118,6 +158,8 @@ declare global {
     openSettings: () => Promise<void>;
     openMusicApp: () => Promise<void>;
     toggleFullscreen: (forceState?: boolean) => Promise<boolean>;
+    toggleFullscreenWindowMode: () => Promise<boolean>;
+    onFullscreenWindowMode: (callback: (isFull: boolean) => void) => () => void;
     getMonitors: () => Promise<MonitorInfo[]>;
     onSettingsUpdate: (callback: (settings: LyraSettings) => void) => () => void;
     onMonitorsUpdate: (callback: (monitors: MonitorInfo[]) => void) => () => void;

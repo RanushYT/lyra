@@ -1133,6 +1133,17 @@ body {
   color: #181A1C;
   user-select: none;
   overflow: hidden;
+  transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fs-shell.is-entering {
+  opacity: 0;
+  transform: scale(0.985);
+}
+
+.fs-shell.is-ready {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .fs-topbar {
@@ -2844,4 +2855,42 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ── Dynamic Atmosphere Backdrop ───────────────────────────── */
+
+.lyra-atmosphere-root {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lyra-atmosphere-layer {
+  position: absolute;
+  inset: -12px;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(2px) saturate(1.08);
+  transform: scale(1.03);
+}
+
+.lyra-atmosphere-layer.is-smooth {
+  transition: opacity 0.9s ease, background-image 0.9s ease;
+}
+
+.lyra-atmosphere-scrim {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* ── Windowed Mode Styling ─────────────────────────────────── */
+
+.fs-shell.is-windowed .fs-topbar {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }

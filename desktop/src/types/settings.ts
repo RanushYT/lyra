@@ -16,6 +16,12 @@ export type BackgroundMode =
   | 'light_solid'
   | 'custom';
 
+export type AtmosphereStyle =
+  | 'photorealistic'
+  | 'anime'
+  | 'digital_art'
+  | 'minimalist';
+
 export type PositionPreset = 'top' | 'center' | 'bottom' | 'custom';
 export type TextAlign = 'left' | 'center' | 'right';
 
@@ -68,6 +74,13 @@ export interface LyraSettings {
   startWithWindows: boolean;
   discordRpcEnabled: boolean;
   youtubeApiKey: string;
+
+  // Dynamic Atmosphere
+  dynamicAtmosphereEnabled: boolean;
+  dynamicAtmosphereStyle: AtmosphereStyle;
+  dynamicAtmosphereIntensity: number;
+  dynamicAtmosphereSmoothTransition: boolean;
+  dynamicAtmosphereArtworkFallback: boolean;
 }
 
 export interface MonitorInfo {
@@ -120,4 +133,10 @@ export const DEFAULT_LYRA_SETTINGS: LyraSettings = {
   startWithWindows: false,
   discordRpcEnabled: true,
   youtubeApiKey: '',
+
+  dynamicAtmosphereEnabled: false,
+  dynamicAtmosphereStyle: 'photorealistic',
+  dynamicAtmosphereIntensity: 0.45,
+  dynamicAtmosphereSmoothTransition: true,
+  dynamicAtmosphereArtworkFallback: true,
 };
