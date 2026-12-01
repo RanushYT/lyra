@@ -19,6 +19,7 @@ import {
   loadRecentPlays,
   loadSavedPlaylists,
   loadUiPrefs,
+  mergeRecentPlays,
   recordRecentPlay,
   removeSavedPlaylist,
   savePlaylist,
@@ -102,6 +103,25 @@ const MusicApp: React.FC = () => {
     saveUiPrefs({ activePage, sidebarCollapsed });
   }, [activePage, sidebarCollapsed]);
 
+  // Sync play history recorded in main process (e.g. Chrome extension plays while player was closed)
+  useEffect(() => {
+    void window.lyraAPI?.getPlayHistory().then((items) => {
+      if (!items || items.length === 0) return;
+      const mapped: MusicTrackItem[] = items.map((i) => ({
+        id: i.id,
+        videoId: i.videoId,
+        title: i.title,
+        artist: i.artist,
+        album: i.album || 'YouTube Music',
+        durationSec: i.durationSec,
+        artworkUrl: i.artworkUrl,
+        artworkGradient: 'linear-gradient(135deg, #1f2937 0%, #e13c20 100%)',
+        accentHex: '#e13c20',
+      }));
+      setRecentPlays(mergeRecentPlays(mapped));
+    });
+  }, []);
+
   // Automatically save any playing track into persistent recentPlays
   useEffect(() => {
     if (snapshot.status !== 'playing' || !snapshot.metadata) return;
@@ -115,12 +135,33 @@ const MusicApp: React.FC = () => {
     setRecentPlays(recordRecentPlay(item));
   }, [snapshot.status, snapshot.metadata, snapshot.duration]);
 
-  const handlePlayTrack = (track: MusicTrackItem, customQueue?: MusicTrackItem[]) => {
+  const handlePlayTrack = async (track: MusicTrackItem, customQueue?: MusicTrackItem[]) => {
+    let targetTrack = track;
     setPreviewTrack(track);
-    if (track.videoId) {
+
+    // If track came from history without a videoId, resolve it via YouTube Search so it plays in YT IFrame without Chrome
+    if (!targetTrack.videoId && window.lyraAPI?.searchYouTube) {
+      try {
+        const matches = await window.lyraAPI.searchYouTube(`${track.title} ${track.artist}`);
+        if (matches.length > 0 && matches[0].videoId) {
+          targetTrack = {
+            ...track,
+            videoId: matches[0].videoId,
+            artworkUrl: track.artworkUrl || matches[0].artworkUrl,
+            durationSec: track.durationSec || matches[0].durationSec,
+          };
+          setPreviewTrack(targetTrack);
+          setRecentPlays(recordRecentPlay(targetTrack));
+        }
+      } catch {
+        // Ignore lookup error
+      }
+    }
+
+    if (targetTrack.videoId) {
       const sourceQueue = customQueue ?? (recentPlays.length > 0 ? recentPlays : MOCK_TRACKS);
       const queueMeta = sourceQueue.filter((t) => Boolean(t.videoId)).map(toPlaybackMeta);
-      void loadYouTubeTrack(toPlaybackMeta(track), queueMeta);
+      void loadYouTubeTrack(toPlaybackMeta(targetTrack), queueMeta);
     }
   };
 
@@ -143,6 +184,7 @@ const MusicApp: React.FC = () => {
 
   const handleClearRecent = () => {
     setRecentPlays(clearRecentPlays());
+    void window.lyraAPI?.clearPlayHistory();
   };
 
   const handleToggleFollowArtist = (artistId: string) => {

@@ -54,6 +54,22 @@ export function recordRecentPlay(track: MusicTrackItem): MusicTrackItem[] {
   return updated;
 }
 
+export function mergeRecentPlays(entries: MusicTrackItem[]): MusicTrackItem[] {
+  if (entries.length === 0) return loadRecentPlays();
+  const existing = loadRecentPlays();
+  const seen = new Set<string>();
+  const merged: MusicTrackItem[] = [];
+  for (const item of [...entries, ...existing]) {
+    const key = trackIdentity(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+    if (merged.length >= MAX_RECENT_PLAYS) break;
+  }
+  writeJson(KEYS.RECENT_PLAYS, merged);
+  return merged;
+}
+
 export function clearRecentPlays(): MusicTrackItem[] {
   writeJson(KEYS.RECENT_PLAYS, []);
   return [];

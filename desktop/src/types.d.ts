@@ -82,6 +82,18 @@ declare global {
       enabled: boolean;
       connected: boolean;
     }>;
+    getPlayHistory: () => Promise<
+      Array<{
+        id: string;
+        videoId?: string;
+        title: string;
+        artist: string;
+        album: string;
+        durationSec: number;
+        artworkUrl?: string;
+      }>
+    >;
+    clearPlayHistory: () => Promise<boolean>;
     syncBuiltinPlayback: (
       payload: Omit<LivePlaybackPayload, 'type' | 'receivedAt'> | null,
     ) => Promise<boolean>;

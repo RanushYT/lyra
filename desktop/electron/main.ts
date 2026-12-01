@@ -8,6 +8,7 @@ import {
   type Display,
 } from 'electron';
 import path from 'path';
+import fs from 'fs';
 import {
   LyraWebSocketServer,
   type ConnectionStatus,
@@ -43,6 +44,67 @@ let settingsStore: SettingsStore | null = null;
 let secretStore: SecretStore | null = null;
 let discordRpc: DiscordRpcService | null = null;
 let trayManager: LyraTrayManager | null = null;
+let historyFilePath: string | null = null;
+let playHistory: Array<{
+  id: string;
+  videoId?: string;
+  title: string;
+  artist: string;
+  album: string;
+  durationSec: number;
+  artworkUrl?: string;
+}> = [];
+let lastHistoryKey = '';
+
+function loadPlayHistoryFromDisk(): void {
+  if (!historyFilePath) return;
+  try {
+    if (!fs.existsSync(historyFilePath)) return;
+    const parsed = JSON.parse(fs.readFileSync(historyFilePath, 'utf8'));
+    if (Array.isArray(parsed)) playHistory = parsed.slice(0, 50);
+  } catch {
+    playHistory = [];
+  }
+}
+
+function savePlayHistoryToDisk(): void {
+  if (!historyFilePath) return;
+  try {
+    fs.writeFileSync(historyFilePath, JSON.stringify(playHistory), 'utf8');
+  } catch {
+    // Ignore write errors
+  }
+}
+
+function recordMainPlayHistory(payload: PlaybackPayload | null): void {
+  if (!payload || payload.paused) return;
+  const key = payload.videoId
+    ? `vid:${payload.videoId}`
+    : `meta:${payload.title.toLowerCase()}::${payload.artist.toLowerCase()}`;
+  if (key === lastHistoryKey) return;
+  lastHistoryKey = key;
+
+  const entry = {
+    id: payload.videoId ? `yt-${payload.videoId}` : `ytm-${Date.now()}`,
+    videoId: payload.videoId,
+    title: payload.title,
+    artist: payload.artist,
+    album: payload.album || 'YouTube Music',
+    durationSec: payload.duration || 0,
+    artworkUrl: payload.artwork,
+  };
+
+  playHistory = [
+    entry,
+    ...playHistory.filter((item) => {
+      const itemKey = item.videoId
+        ? `vid:${item.videoId}`
+        : `meta:${item.title.toLowerCase()}::${item.artist.toLowerCase()}`;
+      return itemKey !== key;
+    }),
+  ].slice(0, 50);
+  savePlayHistoryToDisk();
+}
 let isApplyingBounds = false;
 let moveDebounceTimer: NodeJS.Timeout | null = null;
 
@@ -263,6 +325,7 @@ const wsServer = new LyraWebSocketServer({
   },
   onPlaybackEvent: (payload) => {
     lastChromePlayback = payload;
+    recordMainPlayHistory(payload);
     // Priority 1: Do not let Chrome extension override active built-in playback
     if (builtinPlayback !== null) {
       return;
@@ -673,6 +736,7 @@ ipcMain.handle(
 
     // Priority 1: Built-in playback always overrides Chrome extension
     builtinPlayback = fullPayload;
+    recordMainPlayHistory(fullPayload);
     latestConnectionStatus = 'CONNECTED';
     latestPlayback = fullPayload;
     broadcastToWindows('lyra:connection-status', 'CONNECTED');
@@ -983,6 +1047,17 @@ ipcMain.handle('lyra:get-discord-rpc-status', () => {
   return discordRpc?.getStatus() ?? { enabled: false, connected: false };
 });
 
+ipcMain.handle('lyra:get-play-history', () => {
+  return playHistory;
+});
+
+ipcMain.handle('lyra:clear-play-history', () => {
+  playHistory = [];
+  lastHistoryKey = '';
+  savePlayHistoryToDisk();
+  return true;
+});
+
 ipcMain.handle('lyra:set-youtube-api-key', (_event, rawKey: string) => {
   if (!secretStore || typeof rawKey !== 'string') {
     return { configured: false, source: 'none' as const };
@@ -1084,6 +1159,8 @@ app.whenReady().then(() => {
   loadEnvFile([app.getAppPath(), process.cwd(), process.resourcesPath]);
   secretStore = new SecretStore(path.join(userDataDir, 'lyra-secrets.bin'));
   settingsStore = new SettingsStore(path.join(userDataDir, 'lyra-settings.json'));
+  historyFilePath = path.join(userDataDir, 'lyra-play-history.json');
+  loadPlayHistoryFromDisk();
   discordRpc = new DiscordRpcService(
     process.env.LYRA_DISCORD_CLIENT_ID || '1577209542092263465',
   );

@@ -91,6 +91,12 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   /** Check Discord Rich Presence connection status */
   getDiscordRpcStatus: () => ipcRenderer.invoke('lyra:get-discord-rpc-status'),
 
+  /** Get play history recorded by the main process (including Chrome extension plays) */
+  getPlayHistory: () => ipcRenderer.invoke('lyra:get-play-history'),
+
+  /** Clear main-process play history */
+  clearPlayHistory: () => ipcRenderer.invoke('lyra:clear-play-history'),
+
   /** Sync built-in YouTube IFrame playback with LyricsManager and Overlay */
   syncBuiltinPlayback: (payload: Omit<PlaybackPayload, 'type' | 'receivedAt'> | null) =>
     ipcRenderer.invoke('lyra:sync-builtin-playback', payload),
