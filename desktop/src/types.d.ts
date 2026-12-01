@@ -9,6 +9,7 @@ declare global {
     videoId?: string;
     title: string;
     artist: string;
+    album?: string;
     artwork?: string;
     currentTime: number;
     duration: number;
@@ -76,6 +77,10 @@ declare global {
     setYouTubeApiKey: (rawKey: string) => Promise<{
       configured: boolean;
       source: 'custom' | 'env' | 'none';
+    }>;
+    getDiscordRpcStatus: () => Promise<{
+      enabled: boolean;
+      connected: boolean;
     }>;
     syncBuiltinPlayback: (
       payload: Omit<LivePlaybackPayload, 'type' | 'receivedAt'> | null,

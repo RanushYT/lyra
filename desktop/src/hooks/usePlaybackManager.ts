@@ -129,6 +129,7 @@ export function usePlaybackManager() {
       videoId: snapshot.metadata!.videoId,
       title: snapshot.metadata!.title,
       artist: snapshot.metadata!.artist,
+      album: snapshot.metadata!.album,
       artwork: snapshot.metadata!.artwork,
       currentTime: snapshot.currentTime,
       duration: snapshot.duration,

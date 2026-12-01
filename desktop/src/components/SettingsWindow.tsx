@@ -78,6 +78,10 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
     configured: boolean;
     source: 'custom' | 'env' | 'none';
   }>({ configured: false, source: 'none' });
+  const [discordStatus, setDiscordStatus] = useState<{
+    enabled: boolean;
+    connected: boolean;
+  }>({ enabled: true, connected: false });
   const [customApiKeyDraft, setCustomApiKeyDraft] = useState('');
   const [showApiOverride, setShowApiOverride] = useState(false);
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -93,7 +97,10 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
     void window.lyraAPI?.getApiKeyStatus().then((status) => {
       if (status) setApiKeyStatus(status);
     });
-  }, []);
+    void window.lyraAPI?.getDiscordRpcStatus().then((status) => {
+      if (status) setDiscordStatus(status);
+    });
+  }, [settings.discordRpcEnabled]);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -537,6 +544,28 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
                 </div>
               )}
             </div>
+
+            <h2>Discord Rich Presence</h2>
+            <p className="settings-desc">
+              Automatically display your currently playing song, artist, artwork, and elapsed time on Discord.
+            </p>
+            <label className="settings-toggle">
+              <input
+                type="checkbox"
+                checked={settings.discordRpcEnabled}
+                onChange={(e) => updateSettings({ discordRpcEnabled: e.target.checked })}
+              />
+              <span>
+                Enable Discord Rich Presence{' '}
+                <strong style={{ marginLeft: 6, fontSize: 12, color: discordStatus.connected ? '#0d9488' : '#6b7280' }}>
+                  ({!settings.discordRpcEnabled
+                    ? 'Disabled'
+                    : discordStatus.connected
+                      ? 'Connected to Discord'
+                      : 'Waiting for Discord'})
+                </strong>
+              </span>
+            </label>
 
             <h2>System Integration</h2>
             <label className="settings-toggle">

@@ -19,6 +19,7 @@ import { LyricsManager } from '../src/services/lyrics/LyricsManager';
 import type { LyricsData, LyricsResultEvent } from '../src/services/lyrics/LyricsProvider';
 import { SettingsStore } from './settingsStore';
 import { SecretStore, loadEnvFile } from './secretStore';
+import { DiscordRpcService } from './discordRpc';
 import { LyraTrayManager } from './tray';
 import type {
   DisplayMode,
@@ -40,6 +41,7 @@ let builtinPlayback: PlaybackPayload | null = null;
 let lyricsManager: LyricsManager | null = null;
 let settingsStore: SettingsStore | null = null;
 let secretStore: SecretStore | null = null;
+let discordRpc: DiscordRpcService | null = null;
 let trayManager: LyraTrayManager | null = null;
 let isApplyingBounds = false;
 let moveDebounceTimer: NodeJS.Timeout | null = null;
@@ -201,6 +203,17 @@ function applyStartupSetting(startWithWindows: boolean): void {
   }
 }
 
+function syncDiscordPresence(): void {
+  if (!discordRpc) return;
+  if (builtinPlayback !== null) {
+    discordRpc.updatePlayback(builtinPlayback, 'LYRA Studio Player');
+  } else if (wsServer.getStatus() === 'CONNECTED' && lastChromePlayback) {
+    discordRpc.updatePlayback(lastChromePlayback, 'YouTube Music (Chrome)');
+  } else {
+    discordRpc.updatePlayback(null, 'LYRA');
+  }
+}
+
 function applySettingsAndNotify(
   prev: LyraSettings | null,
   next: LyraSettings,
@@ -221,6 +234,13 @@ function applySettingsAndNotify(
     applyStartupSetting(next.startWithWindows);
   }
 
+  if (!prev || prev.discordRpcEnabled !== next.discordRpcEnabled) {
+    discordRpc?.setEnabled(next.discordRpcEnabled);
+    if (next.discordRpcEnabled) {
+      syncDiscordPresence();
+    }
+  }
+
   broadcastToWindows('lyra:settings-update', next);
 }
 
@@ -237,6 +257,7 @@ const wsServer = new LyraWebSocketServer({
     if (status === 'DISCONNECTED') {
       latestPlayback = null;
       lyricsManager?.reset();
+      syncDiscordPresence();
     }
     broadcastToWindows('lyra:connection-status', status);
   },
@@ -248,6 +269,7 @@ const wsServer = new LyraWebSocketServer({
     }
     latestPlayback = payload;
     broadcastToWindows('lyra:playback-update', payload);
+    syncDiscordPresence();
     if (!payload) {
       lyricsManager?.reset();
     } else {
@@ -434,6 +456,7 @@ function createMusicWindow(): void {
         broadcastToWindows('lyra:connection-status', latestConnectionStatus);
         broadcastToWindows('lyra:playback-update', null);
       }
+      syncDiscordPresence();
     }
   });
 }
@@ -624,6 +647,7 @@ ipcMain.handle(
         broadcastToWindows('lyra:connection-status', latestConnectionStatus);
         broadcastToWindows('lyra:playback-update', null);
       }
+      syncDiscordPresence();
       return true;
     }
 
@@ -636,6 +660,7 @@ ipcMain.handle(
       videoId: typeof payload.videoId === 'string' ? payload.videoId : undefined,
       title: payload.title.trim().slice(0, 300),
       artist: typeof payload.artist === 'string' ? payload.artist.trim().slice(0, 300) : 'YouTube',
+      album: typeof payload.album === 'string' && payload.album.trim() ? payload.album.trim().slice(0, 300) : undefined,
       artwork: typeof payload.artwork === 'string' ? payload.artwork : undefined,
       currentTime: Number.isFinite(payload.currentTime) && payload.currentTime >= 0 ? payload.currentTime : 0,
       duration: Number.isFinite(payload.duration) && payload.duration >= 0 ? payload.duration : 0,
@@ -652,6 +677,7 @@ ipcMain.handle(
     latestPlayback = fullPayload;
     broadcastToWindows('lyra:connection-status', 'CONNECTED');
     broadcastToWindows('lyra:playback-update', fullPayload);
+    syncDiscordPresence();
 
     void lyricsManager?.handleTrack({
       videoId: fullPayload.videoId,
@@ -953,6 +979,10 @@ ipcMain.handle('lyra:get-api-key-status', () => {
   return secretStore?.getStatus() ?? { configured: false, source: 'none' as const };
 });
 
+ipcMain.handle('lyra:get-discord-rpc-status', () => {
+  return discordRpc?.getStatus() ?? { enabled: false, connected: false };
+});
+
 ipcMain.handle('lyra:set-youtube-api-key', (_event, rawKey: string) => {
   if (!secretStore || typeof rawKey !== 'string') {
     return { configured: false, source: 'none' as const };
@@ -1054,6 +1084,10 @@ app.whenReady().then(() => {
   loadEnvFile([app.getAppPath(), process.cwd(), process.resourcesPath]);
   secretStore = new SecretStore(path.join(userDataDir, 'lyra-secrets.bin'));
   settingsStore = new SettingsStore(path.join(userDataDir, 'lyra-settings.json'));
+  discordRpc = new DiscordRpcService(
+    process.env.LYRA_DISCORD_CLIENT_ID || '1577209542092263465',
+  );
+  discordRpc.setEnabled(settingsStore.get().discordRpcEnabled);
 
   const cachePath = path.join(userDataDir, 'lyra-lyrics-cache.json');
   lyricsManager = new LyricsManager({
@@ -1145,6 +1179,7 @@ app.whenReady().then(() => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  discordRpc?.destroy();
   trayManager?.destroy();
   wsServer.stop();
 });

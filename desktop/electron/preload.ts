@@ -88,6 +88,9 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   setYouTubeApiKey: (rawKey: string) =>
     ipcRenderer.invoke('lyra:set-youtube-api-key', rawKey),
 
+  /** Check Discord Rich Presence connection status */
+  getDiscordRpcStatus: () => ipcRenderer.invoke('lyra:get-discord-rpc-status'),
+
   /** Sync built-in YouTube IFrame playback with LyricsManager and Overlay */
   syncBuiltinPlayback: (payload: Omit<PlaybackPayload, 'type' | 'receivedAt'> | null) =>
     ipcRenderer.invoke('lyra:sync-builtin-playback', payload),

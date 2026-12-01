@@ -113,9 +113,21 @@
       }
     }
 
+    let album = mediaMeta?.album?.trim() || '';
+    if (!album) {
+      const rawByline = queryFirstText(ARTIST_TEXT_SELECTORS);
+      if (rawByline && rawByline.includes('•')) {
+        const parts = rawByline.split('•').map((s) => s.trim()).filter(Boolean);
+        if (parts.length >= 2 && !/^\d{4}$/.test(parts[1])) {
+          album = parts[1];
+        }
+      }
+    }
+
     return {
       title,
       artist: artist || 'Unknown Artist',
+      album,
       artwork,
     };
   }
@@ -204,7 +216,7 @@
   function emitPlayback(eventType, force = false) {
     if (!activeMedia) return;
 
-    const { title, artist, artwork } = extractMetadata();
+    const { title, artist, album, artwork } = extractMetadata();
     if (!title) return;
     const videoId = extractVideoId();
 
@@ -273,6 +285,7 @@
       videoId,
       title,
       artist,
+      album,
       artwork,
       currentTime,
       duration,

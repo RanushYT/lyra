@@ -16,6 +16,7 @@ export interface PlaybackPayload {
   videoId?: string;
   title: string;
   artist: string;
+  album?: string;
   artwork?: string;
   currentTime: number;
   duration: number;
@@ -77,7 +78,7 @@ function validateAuthMessage(data: Record<string, unknown>): boolean {
 }
 
 function validatePlaybackMessage(data: Record<string, unknown>): PlaybackPayload | null {
-  const { type, videoId, title, artist, artwork, currentTime, duration, paused, buffering, volume, muted } = data;
+  const { type, videoId, title, artist, album, artwork, currentTime, duration, paused, buffering, volume, muted } = data;
 
   if (typeof type !== 'string' || !VALID_PLAYBACK_TYPES.has(type)) {
     return null;
@@ -126,6 +127,7 @@ function validatePlaybackMessage(data: Record<string, unknown>): PlaybackPayload
     videoId: typeof videoId === 'string' && videoId.trim().length > 0 ? videoId.trim() : undefined,
     title: title.trim(),
     artist: artist.trim(),
+    album: typeof album === 'string' && album.trim().length > 0 ? album.trim().slice(0, 300) : undefined,
     artwork: safeArtwork,
     currentTime,
     duration,

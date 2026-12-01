@@ -66,6 +66,7 @@ export interface LyraSettings {
   shortcuts: ShortcutSettings;
   minimizeToTray: boolean;
   startWithWindows: boolean;
+  discordRpcEnabled: boolean;
   youtubeApiKey: string;
 }
 
@@ -117,5 +118,6 @@ export const DEFAULT_LYRA_SETTINGS: LyraSettings = {
   },
   minimizeToTray: true,
   startWithWindows: false,
+  discordRpcEnabled: true,
   youtubeApiKey: '',
 };
