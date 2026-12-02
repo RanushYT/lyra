@@ -104,6 +104,12 @@ contextBridge.exposeInMainWorld('lyraAPI', {
   /** Clear main-process play history */
   clearPlayHistory: () => ipcRenderer.invoke('lyra:clear-play-history'),
 
+  /** Get offline cache stats (last 30 songs) */
+  getOfflineCacheStats: () => ipcRenderer.invoke('lyra:get-offline-cache-stats'),
+
+  /** Clear offline cache */
+  clearOfflineCache: () => ipcRenderer.invoke('lyra:clear-offline-cache'),
+
   /** Get current Dynamic Atmosphere background state */
   getAtmosphereState: () => ipcRenderer.invoke('lyra:get-atmosphere-state'),
 

@@ -104,6 +104,18 @@ declare global {
       }>
     >;
     clearPlayHistory: () => Promise<boolean>;
+    getOfflineCacheStats: () => Promise<{
+      enabled: boolean;
+      count: number;
+      maxCount: number;
+      totalBytes: number;
+    }>;
+    clearOfflineCache: () => Promise<{
+      enabled: boolean;
+      count: number;
+      maxCount: number;
+      totalBytes: number;
+    }>;
     getAtmosphereState: () => Promise<{
       enabled: boolean;
       trackKey: string;

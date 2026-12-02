@@ -10,6 +10,7 @@ import {
 } from 'electron';
 import path from 'path';
 import fs from 'fs';
+import http from 'http';
 import {
   LyraWebSocketServer,
   type ConnectionStatus,
@@ -31,6 +32,7 @@ import { SettingsStore } from './settingsStore';
 import { SecretStore, loadEnvFile } from './secretStore';
 import { DiscordRpcService } from './discordRpc';
 import { AtmosphereService } from './atmosphereService';
+import { OfflineCacheService } from './offlineCacheService';
 import { LyraTrayManager } from './tray';
 import type {
   DisplayMode,
@@ -40,6 +42,63 @@ import type {
 
 const isDev = !app.isPackaged;
 const MARGIN = 48;
+
+// Ensure YouTube IFrame & Web Audio playback never get blocked by autoplay policy in packaged builds
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+let packagedRendererUrl: string | null = null;
+let staticServer: http.Server | null = null;
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ico': 'image/x-icon',
+};
+
+function startPackagedRendererServer(): Promise<string> {
+  if (packagedRendererUrl) return Promise.resolve(packagedRendererUrl);
+  const distDir = path.resolve(__dirname, '../dist');
+
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const reqPath = (req.url || '/').split('?')[0];
+      const safeRel = path.normalize(decodeURIComponent(reqPath)).replace(/^(\.\.[/\\])+/, '');
+      let filePath = path.join(distDir, safeRel === '/' || safeRel === '\\' ? 'index.html' : safeRel);
+
+      if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(distDir, 'index.html');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': 'no-cache',
+      });
+      fs.createReadStream(filePath).pipe(res);
+    });
+
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      if (addr && typeof addr === 'object') {
+        staticServer = server;
+        packagedRendererUrl = `http://127.0.0.1:${addr.port}`;
+        resolve(packagedRendererUrl);
+      } else {
+        reject(new Error('Failed to bind local renderer server'));
+      }
+    });
+  });
+}
 
 let mainWindow: BrowserWindow | null = null;
 let musicWindow: BrowserWindow | null = null;
@@ -54,6 +113,7 @@ let settingsStore: SettingsStore | null = null;
 let secretStore: SecretStore | null = null;
 let discordRpc: DiscordRpcService | null = null;
 let atmosphereService: AtmosphereService | null = null;
+let offlineCacheService: OfflineCacheService | null = null;
 let trayManager: LyraTrayManager | null = null;
 let historyFilePath: string | null = null;
 let playHistory: Array<{
@@ -115,6 +175,14 @@ function recordMainPlayHistory(payload: PlaybackPayload | null): void {
     }),
   ].slice(0, 50);
   savePlayHistoryToDisk();
+
+  void offlineCacheService?.recordTrack({
+    key,
+    title: payload.title,
+    artist: payload.artist,
+    videoId: payload.videoId,
+    artworkUrl: payload.artwork,
+  });
 }
 let isApplyingBounds = false;
 let moveDebounceTimer: NodeJS.Timeout | null = null;
@@ -374,6 +442,8 @@ function loadRendererUrl(win: BrowserWindow, view?: 'settings' | 'fullscreen' | 
     const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
     const base = devServerUrl.replace(/\/$/, '');
     win.loadURL(`${base}/${query}`);
+  } else if (packagedRendererUrl) {
+    win.loadURL(`${packagedRendererUrl}/${query}`);
   } else {
     win.loadFile(path.join(__dirname, '../dist/index.html'), {
       search: view ? `view=${view}` : undefined,
@@ -694,6 +764,7 @@ ipcMain.handle('lyra:update-settings', (_event, patch: Partial<LyraSettings>) =>
   if (!settingsStore) return null;
   const prev = settingsStore.get();
   const next = settingsStore.update(patch);
+  offlineCacheService?.setEnabled(next.offlineCacheEnabled);
   applySettingsAndNotify(prev, next);
   return next;
 });
@@ -1213,6 +1284,28 @@ async function fetchYouTubeSearchQuery(
     });
 }
 
+ipcMain.handle('lyra:get-offline-cache-stats', () => {
+  return (
+    offlineCacheService?.getStats() ?? {
+      enabled: true,
+      count: 0,
+      maxCount: 30,
+      totalBytes: 0,
+    }
+  );
+});
+
+ipcMain.handle('lyra:clear-offline-cache', () => {
+  return (
+    offlineCacheService?.clear() ?? {
+      enabled: true,
+      count: 0,
+      maxCount: 30,
+      totalBytes: 0,
+    }
+  );
+});
+
 ipcMain.handle(
   'lyra:youtube-search',
   async (_event, query: string, mode: SearchMode = 'original_first') => {
@@ -1299,7 +1392,14 @@ ipcMain.handle(
   },
 );
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (!isDev) {
+    try {
+      await startPackagedRendererServer();
+    } catch (err) {
+      console.error('[Lyrix] Failed to start local renderer server:', err);
+    }
+  }
   const userDataDir = app.getPath('userData');
   loadEnvFile([app.getAppPath(), process.cwd(), process.resourcesPath]);
   secretStore = new SecretStore(path.join(userDataDir, 'lyra-secrets.bin'));
@@ -1317,6 +1417,10 @@ app.whenReady().then(() => {
     broadcastToWindows('lyra:atmosphere-update', state);
   });
   atmosphereService.applySettings(settingsStore.get());
+  offlineCacheService = new OfflineCacheService(
+    userDataDir,
+    settingsStore.get().offlineCacheEnabled,
+  );
 
   lyricsManager = new LyricsManager({
     cache: new LyricsCache(cachePath),
@@ -1360,13 +1464,19 @@ app.whenReady().then(() => {
     onQuit: () => app.quit(),
   });
 
-  if (!isDev) {
+  if (!isDev && packagedRendererUrl) {
+    const appOrigin = packagedRendererUrl;
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      // Only apply our app CSP to our own local renderer server, never to YouTube embed/media responses
+      if (!details.url.startsWith(appOrigin)) {
+        callback({ responseHeaders: details.responseHeaders });
+        return;
+      }
       callback({
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; connect-src 'self' https://www.googleapis.com https://www.youtube.com https://api.liriqo-alfarrizi.my.id https://lrclib.net; frame-src https://www.youtube.com https://www.youtube-nocookie.com;",
+            "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data:; media-src 'self' https: blob:; connect-src 'self' https: wss:; frame-src https://www.youtube.com https://www.youtube-nocookie.com;",
           ],
         },
       });

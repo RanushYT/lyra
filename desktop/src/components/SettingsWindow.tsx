@@ -89,6 +89,12 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
     sceneLabel: string;
     analysisSource: string;
   } | null>(null);
+  const [offlineStats, setOfflineStats] = useState<{
+    enabled: boolean;
+    count: number;
+    maxCount: number;
+    totalBytes: number;
+  }>({ enabled: true, count: 0, maxCount: 30, totalBytes: 0 });
   const [customApiKeyDraft, setCustomApiKeyDraft] = useState('');
   const [showApiOverride, setShowApiOverride] = useState(false);
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -106,6 +112,9 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
     });
     void window.lyraAPI?.getDiscordRpcStatus().then((status) => {
       if (status) setDiscordStatus(status);
+    });
+    void window.lyraAPI?.getOfflineCacheStats().then((stats) => {
+      if (stats) setOfflineStats(stats);
     });
     void window.lyraAPI?.getAtmosphereState().then((st) => {
       if (st) {
@@ -711,6 +720,37 @@ const SettingsWindow: React.FC<SettingsWindowProps> = ({ embedded = false }) => 
                 </strong>
               </span>
             </label>
+
+            <h2>Offline Storage (Last 30 Songs)</h2>
+            <p className="settings-desc">
+              Automatically saves track metadata, cover artwork, lyrics, and direct audio streams for your last 30 played songs locally. Note: Official YouTube IFrame streams require an active internet connection.
+            </p>
+            <label className="settings-toggle">
+              <input
+                type="checkbox"
+                checked={settings.offlineCacheEnabled}
+                onChange={(e) => updateSettings({ offlineCacheEnabled: e.target.checked })}
+              />
+              <span>
+                Cache last 30 played songs for offline storage{' '}
+                <strong style={{ marginLeft: 6, fontSize: 12, color: '#6b7280' }}>
+                  ({offlineStats.count}/{offlineStats.maxCount} songs ·{' '}
+                  {(offlineStats.totalBytes / (1024 * 1024)).toFixed(1)} MB)
+                </strong>
+              </span>
+            </label>
+            <div style={{ marginTop: 8, marginBottom: 16 }}>
+              <button
+                type="button"
+                className="settings-reset-btn"
+                onClick={async () => {
+                  const next = await window.lyraAPI?.clearOfflineCache();
+                  if (next) setOfflineStats(next);
+                }}
+              >
+                Clear Offline Cache
+              </button>
+            </div>
 
             <h2>System Integration</h2>
             <label className="settings-toggle">

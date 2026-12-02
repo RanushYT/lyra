@@ -34,6 +34,9 @@ function sanitizeSettings(raw: Partial<LyraSettings>): LyraSettings {
   );
   // Never store raw API keys in plaintext settings JSON (managed via encrypted SecretStore)
   merged.youtubeApiKey = '';
+  if (typeof raw.offlineCacheEnabled !== 'boolean') {
+    merged.offlineCacheEnabled = true;
+  }
   // Never start with click-through enabled unless explicitly saved?
   // Prompt: "Do not enable click-through mode by default because users need to interact with the overlay."
   if (typeof raw.clickThrough !== 'boolean') {

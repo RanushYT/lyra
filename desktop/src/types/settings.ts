@@ -74,6 +74,7 @@ export interface LyraSettings {
   startWithWindows: boolean;
   discordRpcEnabled: boolean;
   youtubeApiKey: string;
+  offlineCacheEnabled: boolean;
 
   // Dynamic Atmosphere
   dynamicAtmosphereEnabled: boolean;
@@ -133,6 +134,7 @@ export const DEFAULT_LYRA_SETTINGS: LyraSettings = {
   startWithWindows: false,
   discordRpcEnabled: true,
   youtubeApiKey: '',
+  offlineCacheEnabled: true,
 
   dynamicAtmosphereEnabled: false,
   dynamicAtmosphereStyle: 'photorealistic',
